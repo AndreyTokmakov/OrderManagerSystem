@@ -86,8 +86,6 @@ add_executable(${PROJECT_NAME}
         ${ORDER_MANAGEMENT}/order_manager.cpp
         ${ORDER_MANAGEMENT}/order_manager_module.cpp
         ${ORDER_MANAGEMENT}/order_manager_module.hpp
-        ${ORDER_MANAGEMENT}/order_management_system.cpp
-        ${ORDER_MANAGEMENT}/order_management_system.hpp
 )
 
 TARGET_LINK_LIBRARIES(${PROJECT_NAME}

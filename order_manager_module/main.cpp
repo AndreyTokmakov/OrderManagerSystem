@@ -15,7 +15,6 @@ Description : C++ Experiments
 #include "common/common.hpp"
 #include "exchanges/exchange_factory_registry.hpp"
 #include "logging/logger_factory.hpp"
-#include "order_management/order_management_system.hpp"
 #include "network/network_runtime.hpp"
 #include "order_management/order_manager_module.hpp"
 #include "recording/recording_event.hpp"
