@@ -17,7 +17,6 @@ Description : C++ Experiments
 #include "logging/logger_factory.hpp"
 #include "order_management/order_management_system.hpp"
 #include "network/network_runtime.hpp"
-#include "order_management/order_manager_module.hpp"
 #include "recording/recording_event.hpp"
 
 namespace trading::exchanges
@@ -125,13 +124,6 @@ int main([[maybe_unused]] const int argc,
 
     CVQueue<RecordingEvent> recordingEventQueue;
     CVQueue<trading::execution::ExecutionWorkItem> executionQueue;
-
-    OrderManagerModule orderManagerModule {
-        config, executionQueue, recordingEventQueue, *exchangeFactory
-    };
-
-    orderManagerModule.start();
-
 
     /*
     trading::order_management::OrderManagementSystem orderManagementSystem {

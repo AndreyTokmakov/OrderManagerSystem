@@ -82,10 +82,6 @@ add_executable(${PROJECT_NAME}
 
         ${ORDER_MANAGEMENT}/interfaces/order_gateway.hpp
         ${ORDER_MANAGEMENT}/model/order.hpp
-        ${ORDER_MANAGEMENT}/order_manager.hpp
-        ${ORDER_MANAGEMENT}/order_manager.cpp
-        ${ORDER_MANAGEMENT}/order_manager_module.cpp
-        ${ORDER_MANAGEMENT}/order_manager_module.hpp
         ${ORDER_MANAGEMENT}/order_management_system.cpp
         ${ORDER_MANAGEMENT}/order_management_system.hpp
 )
