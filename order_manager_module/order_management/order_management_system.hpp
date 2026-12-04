@@ -12,6 +12,7 @@
 #include "logging/logger.hpp"
 #include "config/config.hpp"
 #include "exchanges/exchange_factory.hpp"
+#include "strategy/model/strategy_event.hpp"
 
 #include <map>
 #include <memory>
@@ -34,6 +35,7 @@ namespace trading::order_management
     public:
         OrderManagementSystem(const config::Config& config,
                               common::CVQueue<OmsEvent>& omsEventsQueue,
+                              common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue,
                               const exchanges::IExchangeFactory& exchangeFactory) noexcept;
 
         ~OrderManagementSystem();
@@ -67,6 +69,9 @@ namespace trading::order_management
 
         void cancelOrder(Order& order);
 
+        void publishStrategyEvent(strategy::StrategyEvent event) const;
+        void publishOrderEvent(const Order& order) const;
+
         [[nodiscard]]
         OrderId nextOrderId() noexcept;
 
@@ -86,7 +91,9 @@ namespace trading::order_management
         risk::RiskManager riskManager;
         position::PositionManager positionManager;
 
-        common::CVQueue<OmsEvent>& eventQueue;
+        common::CVQueue<OmsEvent>& omsEventsQueue;
+        common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue;
+
         std::unique_ptr<IOrderGateway> orderGateway;
 
         std::map<OrderId, Order> orders;
