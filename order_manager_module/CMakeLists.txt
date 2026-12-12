@@ -19,6 +19,7 @@ set(RISK              ${SOURCES}/risk)
 set(POSITION          ${SOURCES}/position)
 set(METRICS           ${SOURCES}/metrics)
 set(NETWORK           ${SOURCES}/network)
+set(TESTS             ${SOURCES}/tests)
 
 # SPD Log
 include_directories(${THIRD_PARTY_DIR}/spdlog/include)
@@ -28,6 +29,7 @@ include_directories(${THIRD_PARTY_DIR}/json/include)
 
 
 include_directories(${SOURCES})
+include_directories(${TESTS})
 
 add_executable(${PROJECT_NAME}
         main.cpp
@@ -83,7 +85,10 @@ add_executable(${PROJECT_NAME}
         ${ORDER_MANAGEMENT}/interfaces/order_gateway.hpp
         ${ORDER_MANAGEMENT}/model/order.hpp
         ${ORDER_MANAGEMENT}/order_management_system.cpp
-        ${ORDER_MANAGEMENT}/order_management_system.hpp
+
+        ${TESTS}/oms/test_order_validation.cpp
+        ${TESTS}/oms/test_order_creation.cpp
+        ${TESTS}/oms/test_risk_management.cpp
 )
 
 TARGET_LINK_LIBRARIES(${PROJECT_NAME}

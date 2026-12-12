@@ -1,24 +1,27 @@
+
 #include "order_management_system.hpp"
+#include "logging/logger_factory.hpp"
 
 #include <ranges>
 #include <tuple>
 #include <utility>
 
-#include "logging/logger_factory.hpp"
 
 namespace trading::order_management
 {
     OrderManagementSystem::OrderManagementSystem(const config::Config& config,
-                                                 common::CVQueue<OmsEvent>& omsEventsQueue,
-                                                 common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue,
-                                                 const exchanges::IExchangeFactory& exchangeFactory) noexcept :
-        riskManager {},
-        positionManager{},
-        omsEventsQueue { omsEventsQueue },
+                                                 common::CVQueue<StrategyOrderCommand>& strategyOrderCmdQueue,
+                                                 common::CVQueue<ExecutionResult>& executionResultQueue,
+                                                 common::CVQueue<execution::ExecutionCommand>& executionCommandQueue,
+                                                 common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue) :
+       riskManager { config.riskLimits },
+        positionManager {},
+        strategyOmsQueue { strategyOrderCmdQueue },
+        executionResultQueue { executionResultQueue },
+        executionCommandQueue { executionCommandQueue },
         strategyEventsQueue { strategyEventsQueue },
-        orderGateway {
-            exchangeFactory.createOrderGateway(config)
-        },
+        strategyBatchSize { config.oms.strategyBatchSize },
+        executionBatchSize { config.oms.executionBatchSize },
         logger { logging::LoggerFactory::getLogger() }
     {
     }
@@ -28,9 +31,9 @@ namespace trading::order_management
         stop();
     }
 
-    void OrderManagementSystem::publish(OmsEvent event) const
+    void OrderManagementSystem::publishExecutionCommand(const execution::ExecutionCommand &command) const
     {
-        omsEventsQueue.push(std::move(event));
+        executionCommandQueue.push(command);
     }
 
     void OrderManagementSystem::publishStrategyEvent(strategy::StrategyEvent event) const
@@ -50,10 +53,39 @@ namespace trading::order_management
 
     void OrderManagementSystem::run()
     {
-        OmsEvent event;
-        while (omsEventsQueue.waitPop(event))
+        StrategyOrderCommand strategyEvent;
+        ExecutionResult executionResult;
+
+        while (true)
         {
-            process(event);
+            bool processed = false;
+
+            for (size_t i = 0; i < strategyBatchSize; ++i)
+            {
+                if (!strategyOmsQueue.tryPop(strategyEvent))
+                    break;
+
+                process(strategyEvent);
+                processed = true;
+            }
+
+            for (size_t i = 0; i < executionBatchSize; ++i)
+            {
+                if (!executionResultQueue.tryPop(executionResult))
+                    break;
+
+                process(executionResult);
+                processed = true;
+            }
+
+            if (!processed &&
+                strategyOmsQueue.isClosed() &&
+                executionResultQueue.isClosed() &&
+                strategyOmsQueue.empty() &&
+                executionResultQueue.empty())
+            {
+                break;
+            }
         }
     }
 
@@ -62,11 +94,18 @@ namespace trading::order_management
         Worker<OrderManagementSystem>::stop();
     }
 
-    void OrderManagementSystem::process(const OmsEvent& event)
+    void OrderManagementSystem::process(const StrategyOrderCommand& event)
     {
-        std::visit([this](const auto& value){
+        std::visit([this](const auto& value) {
             process(value);
         }, event);
+    }
+
+    void OrderManagementSystem::process(const ExecutionResult& executionResult)
+    {
+        std::visit([this](const auto& value) {
+            process(value);
+        }, executionResult);
     }
 
     void OrderManagementSystem::process(const OrderRequest& request)
@@ -81,7 +120,9 @@ namespace trading::order_management
             return;
         }
 
-        const position::Position& position = positionManager.getOrDefault(request.instrument);
+        const position::Position& position =
+            positionManager.getOrDefault(request.instrument);
+
         if (riskManager.checkOrder(request, position) == risk::RiskResult::Rejected)
         {
             publishStrategyEvent(strategy::StrategyOrderEvent {
@@ -94,7 +135,8 @@ namespace trading::order_management
 
         const OrderId orderId = nextOrderId();
 
-        const auto [iter, inserted] = orders.emplace(std::piecewise_construct,
+        const auto [iter, inserted] = orders.emplace(
+            std::piecewise_construct,
             std::forward_as_tuple(orderId),
             std::forward_as_tuple(
                 orderId,
@@ -108,7 +150,8 @@ namespace trading::order_management
                 Quantity {},
                 OrderStatus::PendingNew,
                 request.strategyId
-        ));
+            )
+        );
 
         if (!inserted)
         {
@@ -121,30 +164,25 @@ namespace trading::order_management
             return;
         }
 
-        publishOrderEvent(iter->second);
-        try
-        {
-            orderGateway->sendAsync(iter->second, [this, orderId](OrderResponse response)
-            {
-                publish(GatewayOrderSubmissionResult {
-                    .clientOrderId = orderId,
-                    .response = std::move(response)
-                });
-            });
-        }
-        catch (...)
-        {
-            iter->second.status = OrderStatus::Rejected;
-            publishOrderEvent(iter->second);
-        }
+        Order& order = iter->second;
+        publishOrderEvent(order);
+
+        publishExecutionCommand(execution::CreateOrderCommand {
+            .orderId = order.clientOrderId,
+            .instrument = order.instrument,
+            .side = order.side,
+            .type = order.type,
+            .timeInForce = order.timeInForce,
+            .price = order.price,
+            .quantity = order.quantity
+        });
     }
 
     void OrderManagementSystem::process(const OrderCancelRequest& request)
     {
         const auto iter = orders.find(request.orderId);
-        if (iter == orders.end()) {
+        if (iter == orders.end())
             return;
-        }
 
         cancelOrder(iter->second);
     }
@@ -152,81 +190,79 @@ namespace trading::order_management
     void OrderManagementSystem::process(const OrderReplaceRequest& request)
     {
         const auto iter = orders.find(request.orderId);
-        if (iter == orders.end()) {
+        if (iter == orders.end())
             return;
-        }
 
         Order& order = iter->second;
-        if (!request.price.has_value() && !request.quantity.has_value()) {
+
+        if (!request.price.has_value() && !request.quantity.has_value())
+            return;
+
+        if (order.status != OrderStatus::New &&
+            order.status != OrderStatus::PartiallyFilled)
+        {
             return;
         }
 
-        if (order.status != OrderStatus::New && order.status != OrderStatus::PartiallyFilled) {
+        if (order.exchangeOrderId == 0)
             return;
-        }
-        if (order.exchangeOrderId == 0 || !orderGateway) {
-            return;
-        }
 
         Order replacement = order;
 
-        if (request.price.has_value()){
-            if (!request.price->isPositive()) {
+        if (request.price.has_value())
+        {
+            if (!request.price->isPositive())
                 return;
-            }
+
             replacement.price = request.price.value();
         }
 
-        if (request.quantity.has_value()) {
-            if (!request.quantity->isPositive() || request.quantity.value() < order.filledQuantity) {
+        if (request.quantity.has_value())
+        {
+            if (!request.quantity->isPositive() ||
+                request.quantity.value() < order.filledQuantity)
+            {
                 return;
             }
+
             replacement.quantity = request.quantity.value();
         }
 
-        const OrderStatus previousStatus = order.status;
         order.status = OrderStatus::PendingReplace;
         publishOrderEvent(order);
 
-        try
-        {
-            orderGateway->replaceAsync(replacement, [this, clientOrderId = order.clientOrderId](ReplaceResponse response)
-            {
-                publish(GatewayOrderReplacementResult {
-                    .clientOrderId = clientOrderId,
-                    .response = std::move(response)
-                });
-            });
-        }
-        catch (...)
-        {
-            order.status = previousStatus;
-            publishOrderEvent(order);
-        }
+        publishExecutionCommand(execution::ReplaceOrderCommand {
+            .orderId = order.clientOrderId,
+            .exchangeOrderId = order.exchangeOrderId,
+            .instrument = replacement.instrument,
+            .side = replacement.side,
+            .type = replacement.type,
+            .timeInForce = replacement.timeInForce,
+            .price = replacement.price,
+            .quantity = replacement.quantity
+        });
     }
 
     void OrderManagementSystem::process(const OrderCancelAllRequest& request)
     {
-        for (auto &order: orders | std::views::values)
+        for (Order& order : orders | std::views::values)
         {
-            if (!request.filter.matches(order)) {
+            if (!request.filter.matches(order))
                 continue;
-            }
+
             cancelOrder(order);
         }
     }
 
     void OrderManagementSystem::process(const OrderMassReplaceRequest& request)
     {
-        if (!request.price.has_value() && !request.quantity.has_value()) {
+        if (!request.price.has_value() && !request.quantity.has_value())
             return;
-        }
 
-        for (const auto &order: orders | std::views::values)
+        for (const Order& order : orders | std::views::values)
         {
-            if (!isOpen(order) || !request.filter.matches(order)) {
+            if (!isOpen(order) || !request.filter.matches(order))
                 continue;
-            }
 
             process(OrderReplaceRequest {
                 .orderId = order.clientOrderId,
@@ -239,9 +275,8 @@ namespace trading::order_management
     void OrderManagementSystem::process(const execution::ExecutionReport& report)
     {
         const auto iter = orders.find(report.clientOrderId);
-        if (iter == orders.end()){
+        if (iter == orders.end())
             return;
-        }
 
         Order& order = iter->second;
 
@@ -249,8 +284,12 @@ namespace trading::order_management
         {
             if (report.cumulativeQuantity > order.filledQuantity)
             {
-                const Quantity delta = report.cumulativeQuantity - order.filledQuantity;
-                if (positionManager.applyTrade(report.instrument, report.side, report.lastPrice, delta)){
+                const Quantity delta =
+                    report.cumulativeQuantity - order.filledQuantity;
+
+                if (positionManager.applyTrade(
+                        report.instrument, report.side, report.lastPrice, delta))
+                {
                     order.filledQuantity = report.cumulativeQuantity;
 
                     publishStrategyEvent(strategy::StrategyExecutionEvent {
@@ -261,13 +300,12 @@ namespace trading::order_management
                 }
             }
 
-            if (report.status != OrderStatus::Unknown) {
+            if (report.status != OrderStatus::Unknown)
                 order.status = report.status;
-            } else if (order.filledQuantity >= order.quantity) {
+            else if (order.filledQuantity >= order.quantity)
                 order.status = OrderStatus::Filled;
-            } else {
+            else
                 order.status = OrderStatus::PartiallyFilled;
-            }
 
             publishOrderEvent(order);
             return;
@@ -276,7 +314,8 @@ namespace trading::order_management
         switch (report.execType)
         {
             case ExecType::New:
-                order.status = report.status == OrderStatus::Unknown ? OrderStatus::New : report.status;
+                order.status = report.status == OrderStatus::Unknown
+                    ? OrderStatus::New : report.status;
                 break;
 
             case ExecType::Cancel:
@@ -288,11 +327,11 @@ namespace trading::order_management
                 break;
 
             case ExecType::Replace:
-                if (report.status != OrderStatus::Unknown) {
+                if (report.status != OrderStatus::Unknown)
                     order.status = report.status;
-                } else {
-                    order.status = order.filledQuantity.isPositive() ? OrderStatus::PartiallyFilled : OrderStatus::New;
-                }
+                else
+                    order.status = order.filledQuantity.isPositive()
+                        ? OrderStatus::PartiallyFilled : OrderStatus::New;
                 break;
 
             case ExecType::Expired:
@@ -300,38 +339,30 @@ namespace trading::order_management
                 break;
 
             default:
-                if (report.status != OrderStatus::Unknown) {
+                if (report.status != OrderStatus::Unknown)
                     order.status = report.status;
-                }
                 break;
         }
 
         publishOrderEvent(order);
     }
 
-    void OrderManagementSystem::process(const GatewayEvent& event)
+    void OrderManagementSystem::process(const execution::OrderSubmissionEvent& event)
     {
-        std::visit([this](const auto& value)
-        {
-            process(value);
-        }, event);
-    }
-
-    void OrderManagementSystem::process(const GatewayOrderSubmissionResult& result)
-    {
-        const auto iter = orders.find(result.clientOrderId);
-        if (iter == orders.end()) {
+        const auto iter = orders.find(event.orderId);
+        if (iter == orders.end())
             return;
-        }
 
         Order& order = iter->second;
-        if (!result.response.has_value()) {
+
+        if (!event.response.has_value())
+        {
             order.status = OrderStatus::Rejected;
             publishOrderEvent(order);
             return;
         }
 
-        const OrderSubmissionResult& response = result.response.value();
+        const execution::OrderSubmissionResult& response = event.response.value();
 
         order.exchangeOrderId = response.exchangeOrderId;
         order.status = response.status;
@@ -339,43 +370,43 @@ namespace trading::order_management
         publishOrderEvent(order);
     }
 
-    void OrderManagementSystem::process(const GatewayOrderCancellationResult& result)
+    void OrderManagementSystem::process(const execution::OrderCancellationEvent& event)
     {
-        const auto iter = orders.find(result.clientOrderId);
-        if (iter == orders.end()) {
+        const auto iter = orders.find(event.orderId);
+        if (iter == orders.end())
             return;
-        }
 
         Order& order = iter->second;
-        if (!result.response.has_value()) {
+
+        if (!event.response.has_value())
+        {
             order.status = statusAfterCancelRejection(order);
             publishOrderEvent(order);
             return;
         }
 
-        const auto& [exchangeOrderId, status] = result.response.value();
-        order.status = status;
+        const execution::OrderCancellationResult& response = event.response.value();
+        order.status = response.status;
 
         publishOrderEvent(order);
     }
 
-    void OrderManagementSystem::process(const GatewayOrderReplacementResult& result)
+    void OrderManagementSystem::process(const execution::OrderReplacementEvent& event)
     {
-        const auto iter = orders.find(result.clientOrderId);
-
-        if (iter == orders.end()) {
+        const auto iter = orders.find(event.orderId);
+        if (iter == orders.end())
             return;
-        }
 
         Order& order = iter->second;
 
-        if (!result.response.has_value()) {
+        if (!event.response.has_value())
+        {
             order.status = statusAfterReplaceRejection(order);
             publishOrderEvent(order);
             return;
         }
 
-        const OrderReplacementResult& response = result.response.value();
+        const execution::OrderReplacementResult& response = event.response.value();
 
         order.exchangeOrderId = response.exchangeOrderId;
         order.price = response.price;
@@ -387,32 +418,22 @@ namespace trading::order_management
 
     void OrderManagementSystem::cancelOrder(Order& order)
     {
-        if (order.status != OrderStatus::New && order.status != OrderStatus::PartiallyFilled) {
-            return;
-        }
-        if (order.exchangeOrderId == 0 || !orderGateway) {
+        if (order.status != OrderStatus::New &&
+            order.status != OrderStatus::PartiallyFilled)
+        {
             return;
         }
 
-        const OrderStatus previousStatus = order.status;
+        if (order.exchangeOrderId == 0)
+            return;
+
         order.status = OrderStatus::PendingCancel;
         publishOrderEvent(order);
 
-        try
-        {
-            orderGateway->cancelAsync(order.exchangeOrderId, [this, clientOrderId = order.clientOrderId](CancelResponse response)
-            {
-                publish(GatewayOrderCancellationResult {
-                    .clientOrderId = clientOrderId,
-                    .response = std::move(response)
-                });
-            });
-        }
-        catch (...)
-        {
-            order.status = previousStatus;
-            publishOrderEvent(order);
-        }
+        publishExecutionCommand(execution::CancelOrderCommand {
+            .orderId = order.clientOrderId,
+            .exchangeOrderId = order.exchangeOrderId
+        });
     }
 
     OrderId OrderManagementSystem::nextOrderId() noexcept
@@ -422,14 +443,32 @@ namespace trading::order_management
 
     bool OrderManagementSystem::isValid(const OrderRequest& request) noexcept
     {
-        if (request.instrument == 0) {
+        if (request.instrument == 0)
             return false;
+        if (!request.quantity.isPositive())
+            return false;
+
+        switch (request.type) {
+            case OrderType::Market:
+                break;
+            case OrderType::Limit:
+                if (!request.price.isPositive())
+                    return false;
+                break;
+            default:
+                return false;
         }
-        if (!request.quantity.isPositive()) {
-            return false;
-        }
-        if (request.type == OrderType::Limit && !request.price.isPositive()) {
-            return false;
+
+        switch (request.timeInForce)
+        {
+            case TimeInForce::GTC:
+            case TimeInForce::IOC:
+            case TimeInForce::FOK:
+            case TimeInForce::GTD:
+            case TimeInForce::Day:
+                break;
+            default:
+                return false;
         }
 
         return true;
@@ -451,28 +490,26 @@ namespace trading::order_management
         }
     }
 
-    OrderStatus OrderManagementSystem::statusAfterCancelRejection(const Order& order) noexcept
+    OrderStatus OrderManagementSystem::statusAfterCancelRejection(
+        const Order& order) noexcept
     {
-        if (order.filledQuantity >= order.quantity) {
+        if (order.filledQuantity >= order.quantity)
             return OrderStatus::Filled;
-        }
 
-        if (order.filledQuantity.isPositive()) {
+        if (order.filledQuantity.isPositive())
             return OrderStatus::PartiallyFilled;
-        }
 
         return OrderStatus::New;
     }
 
-    OrderStatus OrderManagementSystem::statusAfterReplaceRejection(const Order& order) noexcept
+    OrderStatus OrderManagementSystem::statusAfterReplaceRejection(
+        const Order& order) noexcept
     {
-        if (order.filledQuantity >= order.quantity) {
+        if (order.filledQuantity >= order.quantity)
             return OrderStatus::Filled;
-        }
 
-        if (order.filledQuantity.isPositive()) {
+        if (order.filledQuantity.isPositive())
             return OrderStatus::PartiallyFilled;
-        }
 
         return OrderStatus::New;
     }

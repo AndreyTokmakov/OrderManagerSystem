@@ -11,6 +11,7 @@ Description : Application configuration model independent of external configurat
 #include "core/quantity.hpp"
 #include "risk/risk_limits.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -51,6 +52,12 @@ namespace trading::config
         Quantity orderQuantity { 100'000'000 };
         int64_t thresholdNumerator { 7 };
         int64_t thresholdDenominator { 10 };
+    };
+
+    struct OmsConfig
+    {
+        size_t strategyBatchSize { 32 };
+        size_t executionBatchSize { 64 };
     };
 
     /**
@@ -106,6 +113,7 @@ namespace trading::config
         InstrumentId instrument {};
         StrategyConfig strategy {};
         OrderBookConfig orderBook {};
+        OmsConfig oms {};
         risk::RiskLimits riskLimits {};
         std::vector<ExchangeConfig> exchanges {};
         RecordingConfig recording {};

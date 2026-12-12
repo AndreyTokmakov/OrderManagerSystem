@@ -34,7 +34,6 @@ namespace trading::execution
 
         Price lastPrice {};
         Quantity lastQuantity {};
-
         Quantity cumulativeQuantity {};
         std::optional<Quantity> leavesQuantity {};
 

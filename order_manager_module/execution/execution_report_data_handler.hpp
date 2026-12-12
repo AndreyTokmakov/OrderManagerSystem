@@ -8,7 +8,6 @@ Description : execution_report_data_handler.hpp
 #pragma once
 
 #include "execution/interfaces/execution_report_handler.hpp"
-#include "execution/model/execution_work_item.hpp"
 #include "common/common.hpp"
 #include "metrics/metrics_collector.hpp"
 #include "logging/logger.hpp"

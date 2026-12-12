@@ -18,11 +18,57 @@ Description : C++ Experiments
 #include "order_management/order_management_system.hpp"
 #include "network/network_runtime.hpp"
 #include "recording/recording_event.hpp"
+#include "execution/model/execution_event.hpp"
+
+#include "tests/tests.hpp"
+
 
 namespace trading::exchanges
 {
     struct IExchangeFactory;
 }
+
+namespace
+{
+    void runTests()
+    {
+        testInvalidInstrument();
+        testInvalidQuantity();
+        testInvalidLimitPrice();
+        testNegativeQuantity();
+        testNegativeLimitPrice();
+        testValidMarketOrder();
+        testInvalidOrderType();
+        testInvalidTimeInForce();
+        testOrderIdNotConsumedOnValidationFailure();
+
+        testValidOrderCreation();
+        testOrderIdIncrement();
+        testMultipleOrdersCreation();
+        testOrderCreationEventPublished();
+        testCreateOrderCommandPublished();
+        testCreatedOrderHasZeroFilledQuantity();
+        testCreatedOrderHasNoExchangeOrderId();
+        testCreatedOrderIsOpen();
+        testOrderCreationDoesNotModifyPosition();
+
+        /*
+        testMaxOrderQuantityExceeded();
+        testMaxOrderQuantityAccepted();
+        testMaxPositionQuantityExceeded();
+        testMaxPositionQuantityAccepted();
+        */
+
+        testMaxNotionalExceeded();
+        // testMaxNotionalAccepted();
+        //testRiskLimitsFromConfig();
+        //testRiskRejectionEventPublished();
+        //testRiskRejectionDoesNotCreateOrder();
+        //testRiskRejectionDoesNotPublishExecutionCommand();
+        //testOrderIdNotConsumedOnRiskRejection();
+    }
+}
+
 
 namespace
 {
@@ -104,11 +150,18 @@ namespace
 int main([[maybe_unused]] const int argc,
          [[maybe_unused]] char** argv)
 {
+
+#if 0
+
     using namespace trading::logging;
     using namespace trading::exchanges;
     using namespace trading::recording;
     using namespace trading::config;
     using namespace trading::order_management;
+    using trading::order_management::StrategyOrderCommand;
+    using trading::execution::ExecutionResult;
+    using trading::execution::ExecutionCommand;
+    using trading::strategy::StrategyEvent;
     using trading::common::CVQueue;
 
     const std::vector<std::string_view> parameters(argv + 1, argv + argc);
@@ -122,33 +175,39 @@ int main([[maybe_unused]] const int argc,
         ExchangeFactoryRegistry::createFactory(ExchangeType::Mock, networkRuntime)
     };
 
-    CVQueue<RecordingEvent> recordingEventQueue;
-    CVQueue<trading::execution::ExecutionWorkItem> executionQueue;
+    CVQueue<StrategyOrderCommand> strategyOrderCmdQueue;
+    CVQueue<ExecutionResult> executionResultQueue;
+    CVQueue<ExecutionCommand> executionCommandQueue;
+    CVQueue<StrategyEvent> strategyEventsQueue;
 
-    /*
     trading::order_management::OrderManagementSystem orderManagementSystem {
-        riskManager,
-        positionManager,
-        gateway
+        config,
+        strategyOrderCmdQueue,
+        executionResultQueue,
+        executionCommandQueue,
+        strategyEventsQueue
     };
+
 
     orderManagementSystem.start();
 
-    // Публикация событий из других потоков
-    orderManagementSystem.publish(createBuyOrderRequest());
 
     // Завершение
     orderManagementSystem.stop();
+
+    /*
+    executionQueue.push(createBuyOrderRequest());
+    executionQueue.push(createBuyOrderRequest());
+    executionQueue.push(createBuyOrderRequest());
     */
-
-
-    executionQueue.push(createBuyOrderRequest());
-    executionQueue.push(createBuyOrderRequest());
-    executionQueue.push(createBuyOrderRequest());
 
     while (true) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+#endif
+
+
+    runTests();
 
     return EXIT_SUCCESS;
 }

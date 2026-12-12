@@ -8,7 +8,6 @@ Description : exchange_factory.hpp
 #pragma once
 
 #include "config/config.hpp"
-#include "execution/model/execution_work_item.hpp"
 #include "order_management/interfaces/order_gateway.hpp"
 #include "execution/interfaces/execution_report_source.hpp"
 

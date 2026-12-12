@@ -9,6 +9,7 @@ Description : JSON configuration loader implementation.
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <expected>
+#include <string_view>
 
 
 namespace
@@ -21,6 +22,13 @@ namespace
         return strategy.thresholdDenominator > 0 &&
                strategy.thresholdNumerator >= 0 &&
                strategy.thresholdNumerator <= strategy.thresholdDenominator;
+    }
+
+    [[nodiscard]]
+    bool isValidOmsConfig(const OmsConfig& oms) noexcept
+    {
+        return oms.strategyBatchSize > 0 &&
+               oms.executionBatchSize > 0;
     }
 
     [[nodiscard]]
@@ -96,9 +104,28 @@ namespace trading::config
                 }
             }
 
-            if (!isValidStrategyConfig(config.strategy))
+            if (!isValidStrategyConfig(config.strategy)) {
                 return std::unexpected(Error::InvalidConfiguration);
+            }
 
+            if (json.contains("oms"))
+            {
+                const auto& oms = json.at("oms");
+
+                if (oms.contains("strategyBatchSize")) {
+                    config.oms.strategyBatchSize =
+                        oms.at("strategyBatchSize").get<size_t>();
+                }
+
+                if (oms.contains("executionBatchSize")) {
+                    config.oms.executionBatchSize =
+                        oms.at("executionBatchSize").get<size_t>();
+                }
+            }
+
+            if (!isValidOmsConfig(config.oms)) {
+                return std::unexpected(Error::InvalidConfiguration);
+            }
 
             if (json.contains("exchanges"))
             {

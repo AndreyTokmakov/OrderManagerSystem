@@ -10,6 +10,7 @@ Description : order.hpp
 #include "core/price.hpp"
 #include "core/quantity.hpp"
 #include "core/types.hpp"
+#include "core/timestamp.hpp"
 
 #include <optional>
 
@@ -26,11 +27,14 @@ namespace trading::order_management
         Price price {};
         Quantity quantity {};
         StrategyId strategyId {};
+        Timestamp timestamp {};
     };
 
     struct OrderCancelRequest
     {
         OrderId orderId {};
+        StrategyId strategyId {};
+        Timestamp timestamp {};
     };
 
     struct OrderReplaceRequest
@@ -38,6 +42,8 @@ namespace trading::order_management
         OrderId orderId {};
         std::optional<Price> price {};
         std::optional<Quantity> quantity {};
+        StrategyId strategyId {};
+        Timestamp timestamp {};
     };
 
     struct OrderFilter

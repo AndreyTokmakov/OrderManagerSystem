@@ -1,42 +1,52 @@
+
 #pragma once
 
 #include "common/common.hpp"
+#include "common/worker.hpp"
 
-#include "execution/model/execution_report.hpp"
-#include "order_management/interfaces/order_gateway.hpp"
-#include "order_management/model/gateway_event.hpp"
+#include "execution/model/execution_command.hpp"
+#include "execution/model/execution_event.hpp"
+
 #include "order_management/model/order.hpp"
 #include "position/position_manager.hpp"
 #include "risk/risk_manager.hpp"
 #include "metrics/metrics_collector.hpp"
 #include "logging/logger.hpp"
 #include "config/config.hpp"
-#include "exchanges/exchange_factory.hpp"
 #include "strategy/model/strategy_event.hpp"
 
 #include <map>
-#include <memory>
 #include <variant>
+
+namespace trading::tests
+{
+    class TestOrderManagementSystem;
+}
 
 namespace trading::order_management
 {
-    using OmsEvent = std::variant<
+
+
+    using StrategyOrderCommand = std::variant<
         OrderRequest,
         OrderCancelRequest,
         OrderReplaceRequest,
         OrderCancelAllRequest,
-        OrderMassReplaceRequest,
-        execution::ExecutionReport,
-        GatewayEvent
+        OrderMassReplaceRequest
     >;
+
+    using execution::ExecutionResult;
 
     class OrderManagementSystem final : public common::Worker<OrderManagementSystem>
     {
+        friend class trading::tests::TestOrderManagementSystem;
+
     public:
         OrderManagementSystem(const config::Config& config,
-                              common::CVQueue<OmsEvent>& omsEventsQueue,
-                              common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue,
-                              const exchanges::IExchangeFactory& exchangeFactory) noexcept;
+                              common::CVQueue<order_management::StrategyOrderCommand>& strategyOrderCmdQueue,
+                              common::CVQueue<execution::ExecutionResult>& executionResultQueue,
+                              common::CVQueue<execution::ExecutionCommand>& executionCommandQueue,
+                              common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue);
 
         ~OrderManagementSystem();
 
@@ -46,29 +56,28 @@ namespace trading::order_management
         OrderManagementSystem(OrderManagementSystem&&) = delete;
         OrderManagementSystem& operator=(OrderManagementSystem&&) = delete;
 
-        void publish(OmsEvent event) const;
-
         void run();
 
         void stop() noexcept;
 
     private:
-        void process(const OmsEvent& event);
+        void process(const StrategyOrderCommand& event);
+        void process(const ExecutionResult& executionResult);
 
         void process(const OrderRequest& request);
         void process(const OrderCancelRequest& request);
         void process(const OrderReplaceRequest& request);
         void process(const OrderCancelAllRequest& request);
         void process(const OrderMassReplaceRequest& request);
-        void process(const execution::ExecutionReport& report);
-        void process(const GatewayEvent& event);
 
-        void process(const GatewayOrderSubmissionResult& result);
-        void process(const GatewayOrderCancellationResult& result);
-        void process(const GatewayOrderReplacementResult& result);
+        void process(const execution::ExecutionReport& report);
+        void process(const execution::OrderSubmissionEvent& event);
+        void process(const execution::OrderCancellationEvent& event);
+        void process(const execution::OrderReplacementEvent& event);
 
         void cancelOrder(Order& order);
 
+        void publishExecutionCommand(const execution::ExecutionCommand &command) const;
         void publishStrategyEvent(strategy::StrategyEvent event) const;
         void publishOrderEvent(const Order& order) const;
 
@@ -91,15 +100,19 @@ namespace trading::order_management
         risk::RiskManager riskManager;
         position::PositionManager positionManager;
 
-        common::CVQueue<OmsEvent>& omsEventsQueue;
+        common::CVQueue<StrategyOrderCommand>& strategyOmsQueue;
+        common::CVQueue<ExecutionResult>& executionResultQueue;
+        common::CVQueue<execution::ExecutionCommand>& executionCommandQueue;
         common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue;
 
-        std::unique_ptr<IOrderGateway> orderGateway;
+        const size_t strategyBatchSize;
+        const size_t executionBatchSize;
 
         std::map<OrderId, Order> orders;
         OrderId nextOrderIdValue { 1 };
 
         std::shared_ptr<logging::ILogger> logger;
-        static inline thread_local metrics::Metrics& metrics  = metrics::MetricsCollector::getCollector().getThreadLocalMetrics();
+
+        static inline thread_local metrics::Metrics& metrics = metrics::MetricsCollector::getCollector().getThreadLocalMetrics();
     };
 }
