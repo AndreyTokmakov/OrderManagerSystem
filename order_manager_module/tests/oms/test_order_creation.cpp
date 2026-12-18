@@ -9,7 +9,7 @@ Description : OMS order creation tests
 #include "oms_fixture.hpp"
 #include "test_support/testing.hpp"
 
-namespace
+namespace oms::order_creation
 {
     using namespace trading;
     using testing::AssertEqual;
@@ -53,316 +53,320 @@ namespace
     }
 }
 
-/// Создание корректного ордера. Проверяем все поля Order, статус PendingNew
-/// и публикацию CreateOrderCommand.
-void testValidOrderCreation()
+namespace oms::order_creation
 {
-    tests::OmsFixture fixture;
+    /// Создание корректного ордера. Проверяем все поля Order, статус PendingNew
+    /// и публикацию CreateOrderCommand.
+    void testValidOrderCreation()
+    {
+        tests::OmsFixture fixture;
+
+        const OrderRequest request = makeRequest();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    const OrderRequest request = makeRequest();
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    fixture.run();
+        AssertEqual(std::size_t { 1 }, fixture.orderCount(), "OMS must contain one order");
 
-    AssertEqual(std::size_t { 1 }, fixture.orderCount(), "OMS must contain one order");
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+
+        AssertEqual(request.strategyId, orderEvent->strategyId);
+        AssertEqual(request.instrument, orderEvent->instrument);
+        AssertEqual(OrderStatus::PendingNew, orderEvent->status);
+
+        const Order* order = fixture.findOrder(orderEvent->orderId);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertNotNull(order, "Created order must exist in OMS");
+
+        AssertEqual(request.instrument, order->instrument);
+        AssertEqual(request.side, order->side);
+        AssertEqual(request.type, order->type);
+        AssertEqual(request.timeInForce, order->timeInForce);
+        AssertEqual(request.price, order->price);
+        AssertEqual(request.quantity, order->quantity);
+        AssertEqual(request.strategyId, order->strategyId);
+        AssertEqual(OrderStatus::PendingNew, order->status);
 
-    AssertEqual(request.strategyId, orderEvent->strategyId);
-    AssertEqual(request.instrument, orderEvent->instrument);
-    AssertEqual(OrderStatus::PendingNew, orderEvent->status);
+        const ExecutionCommand command = fixture.popExecutionCommand();
+        const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
+
+        AssertNotNull(createCommand, "Expected CreateOrderCommand");
 
-    const Order* order = fixture.findOrder(orderEvent->orderId);
+        AssertEqual(orderEvent->orderId, createCommand->orderId);
+        AssertEqual(request.instrument, createCommand->instrument);
+        AssertEqual(request.side, createCommand->side);
+        AssertEqual(request.type, createCommand->type);
+        AssertEqual(request.timeInForce, createCommand->timeInForce);
+        AssertEqual(request.price, createCommand->price);
+        AssertEqual(request.quantity, createCommand->quantity);
+    }
 
-    AssertNotNull(order, "Created order must exist in OMS");
+    ///  Каждому новому ордеру присваивается уникальный OrderId.
+    void testOrderIdIncrement()
+    {
+        tests::OmsFixture fixture;
 
-    AssertEqual(request.instrument, order->instrument);
-    AssertEqual(request.side, order->side);
-    AssertEqual(request.type, order->type);
-    AssertEqual(request.timeInForce, order->timeInForce);
-    AssertEqual(request.price, order->price);
-    AssertEqual(request.quantity, order->quantity);
-    AssertEqual(request.strategyId, order->strategyId);
-    AssertEqual(OrderStatus::PendingNew, order->status);
+        const OrderRequest firstRequest = makeRequest();
 
-    const ExecutionCommand command = fixture.popExecutionCommand();
-    const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
+        OrderRequest secondRequest = makeRequest();
+        secondRequest.strategyId = 2;
 
-    AssertNotNull(createCommand, "Expected CreateOrderCommand");
+        fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
+
+        fixture.run();
 
-    AssertEqual(orderEvent->orderId, createCommand->orderId);
-    AssertEqual(request.instrument, createCommand->instrument);
-    AssertEqual(request.side, createCommand->side);
-    AssertEqual(request.type, createCommand->type);
-    AssertEqual(request.timeInForce, createCommand->timeInForce);
-    AssertEqual(request.price, createCommand->price);
-    AssertEqual(request.quantity, createCommand->quantity);
-}
+        AssertEqual(std::size_t { 2 }, fixture.orderCount(), "OMS must contain two orders");
+
+        const StrategyEvent firstEvent = fixture.popStrategyEvent();
+        const StrategyEvent secondEvent = fixture.popStrategyEvent();
+        const StrategyOrderEvent* firstOrderEvent = std::get_if<StrategyOrderEvent>(&firstEvent);
+        const StrategyOrderEvent* secondOrderEvent = std::get_if<StrategyOrderEvent>(&secondEvent);
+
+        AssertNotNull(firstOrderEvent);
+        AssertNotNull(secondOrderEvent);
 
-///  Каждому новому ордеру присваивается уникальный OrderId.
-void testOrderIdIncrement()
-{
-    tests::OmsFixture fixture;
+        AssertNotEqual(firstOrderEvent->orderId, secondOrderEvent->orderId, "Order IDs must be unique");
+        AssertTrue(secondOrderEvent->orderId > firstOrderEvent->orderId, "Order IDs must increase");
+        AssertNotNull(fixture.findOrder(firstOrderEvent->orderId));
+        AssertNotNull(fixture.findOrder(secondOrderEvent->orderId));
+    }
 
-    const OrderRequest firstRequest = makeRequest();
+    /// OMS корректно создаёт несколько ордеров последовательно.
+    void testMultipleOrdersCreation()
+    {
+        tests::OmsFixture fixture;
 
-    OrderRequest secondRequest = makeRequest();
-    secondRequest.strategyId = 2;
+        const OrderRequest firstRequest = makeRequest();
+        const OrderRequest secondRequest = makeRequest({
+            .instrument = 2,
+            .side = Side::Sell,
+            .price = Price { 200 },
+            .quantity = Quantity { 20 },
+            .strategyId = 2
+        });
+
+        const OrderRequest thirdRequest = makeRequest({
+            .instrument = 3,
+            .price = Price { 300 },
+            .quantity = Quantity { 30 },
+            .strategyId = 3
+        });
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
-    fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { thirdRequest });
 
-    fixture.run();
+        fixture.run();
 
-    AssertEqual(std::size_t { 2 }, fixture.orderCount(), "OMS must contain two orders");
+        AssertEqual(std::size_t { 3 }, fixture.orderCount(),
+                    "OMS must contain three orders");
 
-    const StrategyEvent firstEvent = fixture.popStrategyEvent();
-    const StrategyEvent secondEvent = fixture.popStrategyEvent();
-    const StrategyOrderEvent* firstOrderEvent = std::get_if<StrategyOrderEvent>(&firstEvent);
-    const StrategyOrderEvent* secondOrderEvent = std::get_if<StrategyOrderEvent>(&secondEvent);
+        const StrategyEvent firstEvent  = fixture.popStrategyEvent();
+        const StrategyEvent secondEvent = fixture.popStrategyEvent();
+        const StrategyEvent thirdEvent  = fixture.popStrategyEvent();
 
-    AssertNotNull(firstOrderEvent);
-    AssertNotNull(secondOrderEvent);
+        const StrategyOrderEvent* firstOrderEvent  = std::get_if<StrategyOrderEvent>(&firstEvent);
+        const StrategyOrderEvent* secondOrderEvent = std::get_if<StrategyOrderEvent>(&secondEvent);
+        const StrategyOrderEvent* thirdOrderEvent  = std::get_if<StrategyOrderEvent>(&thirdEvent);
 
-    AssertNotEqual(firstOrderEvent->orderId, secondOrderEvent->orderId, "Order IDs must be unique");
-    AssertTrue(secondOrderEvent->orderId > firstOrderEvent->orderId, "Order IDs must increase");
-    AssertNotNull(fixture.findOrder(firstOrderEvent->orderId));
-    AssertNotNull(fixture.findOrder(secondOrderEvent->orderId));
-}
+        AssertNotNull(firstOrderEvent);
+        AssertNotNull(secondOrderEvent);
+        AssertNotNull(thirdOrderEvent);
 
-/// OMS корректно создаёт несколько ордеров последовательно.
-void testMultipleOrdersCreation()
-{
-    tests::OmsFixture fixture;
+        AssertNotEqual(firstOrderEvent->orderId, secondOrderEvent->orderId);
+        AssertNotEqual(firstOrderEvent->orderId, thirdOrderEvent->orderId);
+        AssertNotEqual(secondOrderEvent->orderId, thirdOrderEvent->orderId);
 
-    const OrderRequest firstRequest = makeRequest();
-    const OrderRequest secondRequest = makeRequest({
-        .instrument = 2,
-        .side = Side::Sell,
-        .price = Price { 200 },
-        .quantity = Quantity { 20 },
-        .strategyId = 2
-    });
+        const Order* firstOrder  = fixture.findOrder(firstOrderEvent->orderId);
+        const Order* secondOrder = fixture.findOrder(secondOrderEvent->orderId);
+        const Order* thirdOrder  = fixture.findOrder(thirdOrderEvent->orderId);
 
-    const OrderRequest thirdRequest = makeRequest({
-        .instrument = 3,
-        .price = Price { 300 },
-        .quantity = Quantity { 30 },
-        .strategyId = 3
-    });
+        AssertNotNull(firstOrder);
+        AssertNotNull(secondOrder);
+        AssertNotNull(thirdOrder);
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
-    fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
-    fixture.sendStrategyCommand(StrategyOrderCommand { thirdRequest });
+        AssertEqual(firstRequest.instrument, firstOrder->instrument);
+        AssertEqual(secondRequest.instrument, secondOrder->instrument);
+        AssertEqual(thirdRequest.instrument, thirdOrder->instrument);
 
-    fixture.run();
+        AssertEqual(firstRequest.strategyId, firstOrder->strategyId);
+        AssertEqual(secondRequest.strategyId, secondOrder->strategyId);
+        AssertEqual(thirdRequest.strategyId, thirdOrder->strategyId);
+    }
 
-    AssertEqual(std::size_t { 3 }, fixture.orderCount(),
-                "OMS must contain three orders");
+    /// После регистрации ордера Strategy получает StrategyOrderEvent со статусом PendingNew.
+    void testOrderCreationEventPublished()
+    {
+        tests::OmsFixture fixture;
 
-    const StrategyEvent firstEvent  = fixture.popStrategyEvent();
-    const StrategyEvent secondEvent = fixture.popStrategyEvent();
-    const StrategyEvent thirdEvent  = fixture.popStrategyEvent();
+        const OrderRequest request = makeRequest();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    const StrategyOrderEvent* firstOrderEvent  = std::get_if<StrategyOrderEvent>(&firstEvent);
-    const StrategyOrderEvent* secondOrderEvent = std::get_if<StrategyOrderEvent>(&secondEvent);
-    const StrategyOrderEvent* thirdOrderEvent  = std::get_if<StrategyOrderEvent>(&thirdEvent);
+        fixture.run();
 
-    AssertNotNull(firstOrderEvent);
-    AssertNotNull(secondOrderEvent);
-    AssertNotNull(thirdOrderEvent);
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    AssertNotEqual(firstOrderEvent->orderId, secondOrderEvent->orderId);
-    AssertNotEqual(firstOrderEvent->orderId, thirdOrderEvent->orderId);
-    AssertNotEqual(secondOrderEvent->orderId, thirdOrderEvent->orderId);
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(request.strategyId, orderEvent->strategyId);
+        AssertEqual(request.instrument, orderEvent->instrument);
+        AssertEqual(OrderStatus::PendingNew, orderEvent->status);
+        AssertNotEqual(OrderId { 0 }, orderEvent->orderId, "Created order must have a valid OrderId");
+    }
 
-    const Order* firstOrder  = fixture.findOrder(firstOrderEvent->orderId);
-    const Order* secondOrder = fixture.findOrder(secondOrderEvent->orderId);
-    const Order* thirdOrder  = fixture.findOrder(thirdOrderEvent->orderId);
+    /// После регистрации ордера Execution получает CreateOrderCommand с корректными параметрами.
+    void testCreateOrderCommandPublished()
+    {
+        tests::OmsFixture fixture;
 
-    AssertNotNull(firstOrder);
-    AssertNotNull(secondOrder);
-    AssertNotNull(thirdOrder);
+        const OrderRequest request = makeRequest();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    AssertEqual(firstRequest.instrument, firstOrder->instrument);
-    AssertEqual(secondRequest.instrument, secondOrder->instrument);
-    AssertEqual(thirdRequest.instrument, thirdOrder->instrument);
+        fixture.run();
 
-    AssertEqual(firstRequest.strategyId, firstOrder->strategyId);
-    AssertEqual(secondRequest.strategyId, secondOrder->strategyId);
-    AssertEqual(thirdRequest.strategyId, thirdOrder->strategyId);
-}
+        const ExecutionCommand command = fixture.popExecutionCommand();
+        const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
 
-/// После регистрации ордера Strategy получает StrategyOrderEvent со статусом PendingNew.
-void testOrderCreationEventPublished()
-{
-    tests::OmsFixture fixture;
+        AssertNotNull(createCommand, "Expected CreateOrderCommand");
 
-    const OrderRequest request = makeRequest();
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        AssertEqual(request.instrument, createCommand->instrument);
+        AssertEqual(request.side, createCommand->side);
+        AssertEqual(request.type, createCommand->type);
+        AssertEqual(request.timeInForce, createCommand->timeInForce);
+        AssertEqual(request.price, createCommand->price);
+        AssertEqual(request.quantity, createCommand->quantity);
+        AssertNotEqual(OrderId { 0 }, createCommand->orderId,"CreateOrderCommand must have a valid OrderId");
+    }
 
-    fixture.run();
+    /// Новый ордер создаётся с нулевым filledQuantity.
+    void testCreatedOrderHasZeroFilledQuantity()
+    {
+        tests::OmsFixture fixture;
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        const OrderRequest request = makeRequest();
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(request.strategyId, orderEvent->strategyId);
-    AssertEqual(request.instrument, orderEvent->instrument);
-    AssertEqual(OrderStatus::PendingNew, orderEvent->status);
-    AssertNotEqual(OrderId { 0 }, orderEvent->orderId, "Created order must have a valid OrderId");
-}
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-/// После регистрации ордера Execution получает CreateOrderCommand с корректными параметрами.
-void testCreateOrderCommandPublished()
-{
-    tests::OmsFixture fixture;
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    const OrderRequest request = makeRequest();
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
 
-    fixture.run();
+        const Order* order = fixture.findOrder(orderEvent->orderId);
 
-    const ExecutionCommand command = fixture.popExecutionCommand();
-    const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
+        AssertNotNull(order, "Created order must exist in OMS");
+        AssertEqual(Quantity {}, order->filledQuantity);
+    }
 
-    AssertNotNull(createCommand, "Expected CreateOrderCommand");
+    /// До получения ответа от Exchange у ордера отсутствует ExchangeOrderId.
+    void testCreatedOrderHasNoExchangeOrderId()
+    {
+        tests::OmsFixture fixture;
 
-    AssertEqual(request.instrument, createCommand->instrument);
-    AssertEqual(request.side, createCommand->side);
-    AssertEqual(request.type, createCommand->type);
-    AssertEqual(request.timeInForce, createCommand->timeInForce);
-    AssertEqual(request.price, createCommand->price);
-    AssertEqual(request.quantity, createCommand->quantity);
-    AssertNotEqual(OrderId { 0 }, createCommand->orderId,"CreateOrderCommand must have a valid OrderId");
-}
+        const OrderRequest request = makeRequest();
 
-/// Новый ордер создаётся с нулевым filledQuantity.
-void testCreatedOrderHasZeroFilledQuantity()
-{
-    tests::OmsFixture fixture;
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    const OrderRequest request = makeRequest();
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        const Order* order = fixture.findOrder(orderEvent->orderId);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertNotNull(order, "Created order must exist in OMS");
+        AssertEqual(ExchangeOrderId { 0 }, order->exchangeOrderId);
+    }
 
-    const Order* order = fixture.findOrder(orderEvent->orderId);
 
-    AssertNotNull(order, "Created order must exist in OMS");
-    AssertEqual(Quantity {}, order->filledQuantity);
-}
+    /// Новый ордер находится в открытом состоянии.
+    void testCreatedOrderIsOpen()
+    {
+        tests::OmsFixture fixture;
 
-/// До получения ответа от Exchange у ордера отсутствует ExchangeOrderId.
-void testCreatedOrderHasNoExchangeOrderId()
-{
-    tests::OmsFixture fixture;
+        const OrderRequest request = makeRequest();
 
-    const OrderRequest request = makeRequest();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        const Order* order = fixture.findOrder(orderEvent->orderId);
 
-    const Order* order = fixture.findOrder(orderEvent->orderId);
+        AssertNotNull(order, "Created order must exist in OMS");
+        AssertTrue(fixture.isOrderOpen(orderEvent->orderId));
+    }
 
-    AssertNotNull(order, "Created order must exist in OMS");
-    AssertEqual(ExchangeOrderId { 0 }, order->exchangeOrderId);
-}
+    /// Создание ордера не изменяет текущую позицию.
+    void testOrderCreationDoesNotModifyPosition()
+    {
+        tests::OmsFixture fixture;
+        const OrderRequest request = makeRequest();
 
+        AssertTrue(fixture.findPosition(request.instrument) == nullptr, "Position must not exist before order creation");
 
-/// Новый ордер находится в открытом состоянии.
-void testCreatedOrderIsOpen()
-{
-    tests::OmsFixture fixture;
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    const OrderRequest request = makeRequest();
+        AssertTrue(fixture.findPosition(request.instrument) == nullptr, "Order creation must not create or modify a position");
+    }
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+    void testOrderCreationDoesNotModifyExistingOrders()
+    {
+        tests::OmsFixture fixture;
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        const OrderRequest firstRequest = makeRequest();
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        const OrderRequest secondRequest = makeRequest({
+            .instrument = 2,
+            .side = Side::Sell,
+            .price = Price { 200 },
+            .quantity = Quantity { 20 },
+            .strategyId = 2
+        });
 
-    const Order* order = fixture.findOrder(orderEvent->orderId);
+        fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
 
-    AssertNotNull(order, "Created order must exist in OMS");
-    AssertTrue(fixture.isOrderOpen(orderEvent->orderId));
-}
+        fixture.run();
 
-/// Создание ордера не изменяет текущую позицию.
-void testOrderCreationDoesNotModifyPosition()
-{
-    tests::OmsFixture fixture;
-    const OrderRequest request = makeRequest();
+        AssertEqual(std::size_t { 2 }, fixture.orderCount());
 
-    AssertTrue(fixture.findPosition(request.instrument) == nullptr, "Position must not exist before order creation");
+        const StrategyEvent firstEvent = fixture.popStrategyEvent();
+        const StrategyEvent secondEvent = fixture.popStrategyEvent();
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+        const StrategyOrderEvent* firstOrderEvent = std::get_if<StrategyOrderEvent>(&firstEvent);
+        const StrategyOrderEvent* secondOrderEvent = std::get_if<StrategyOrderEvent>(&secondEvent);
 
-    AssertTrue(fixture.findPosition(request.instrument) == nullptr, "Order creation must not create or modify a position");
-}
+        AssertNotNull(firstOrderEvent);
+        AssertNotNull(secondOrderEvent);
 
-void testOrderCreationDoesNotModifyExistingOrders()
-{
-    tests::OmsFixture fixture;
+        const Order* firstOrder = fixture.findOrder(firstOrderEvent->orderId);
+        const Order* secondOrder = fixture.findOrder(secondOrderEvent->orderId);
 
-    const OrderRequest firstRequest = makeRequest();
+        AssertNotNull(firstOrder);
+        AssertNotNull(secondOrder);
 
-    const OrderRequest secondRequest = makeRequest({
-        .instrument = 2,
-        .side = Side::Sell,
-        .price = Price { 200 },
-        .quantity = Quantity { 20 },
-        .strategyId = 2
-    });
+        AssertEqual(firstRequest.instrument, firstOrder->instrument);
+        AssertEqual(firstRequest.side, firstOrder->side);
+        AssertEqual(firstRequest.price, firstOrder->price);
+        AssertEqual(firstRequest.quantity, firstOrder->quantity);
+        AssertEqual(firstRequest.strategyId, firstOrder->strategyId);
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
-    fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
+        AssertEqual(secondRequest.instrument, secondOrder->instrument);
+        AssertEqual(secondRequest.side, secondOrder->side);
+        AssertEqual(secondRequest.price, secondOrder->price);
+        AssertEqual(secondRequest.quantity, secondOrder->quantity);
+        AssertEqual(secondRequest.strategyId, secondOrder->strategyId);
+    }
 
-    fixture.run();
-
-    AssertEqual(std::size_t { 2 }, fixture.orderCount());
-
-    const StrategyEvent firstEvent = fixture.popStrategyEvent();
-    const StrategyEvent secondEvent = fixture.popStrategyEvent();
-
-    const StrategyOrderEvent* firstOrderEvent = std::get_if<StrategyOrderEvent>(&firstEvent);
-    const StrategyOrderEvent* secondOrderEvent = std::get_if<StrategyOrderEvent>(&secondEvent);
-
-    AssertNotNull(firstOrderEvent);
-    AssertNotNull(secondOrderEvent);
-
-    const Order* firstOrder = fixture.findOrder(firstOrderEvent->orderId);
-    const Order* secondOrder = fixture.findOrder(secondOrderEvent->orderId);
-
-    AssertNotNull(firstOrder);
-    AssertNotNull(secondOrder);
-
-    AssertEqual(firstRequest.instrument, firstOrder->instrument);
-    AssertEqual(firstRequest.side, firstOrder->side);
-    AssertEqual(firstRequest.price, firstOrder->price);
-    AssertEqual(firstRequest.quantity, firstOrder->quantity);
-    AssertEqual(firstRequest.strategyId, firstOrder->strategyId);
-
-    AssertEqual(secondRequest.instrument, secondOrder->instrument);
-    AssertEqual(secondRequest.side, secondOrder->side);
-    AssertEqual(secondRequest.price, secondOrder->price);
-    AssertEqual(secondRequest.quantity, secondOrder->quantity);
-    AssertEqual(secondRequest.strategyId, secondOrder->strategyId);
 }

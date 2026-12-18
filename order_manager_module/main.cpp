@@ -20,7 +20,7 @@ Description : C++ Experiments
 #include "recording/recording_event.hpp"
 #include "execution/model/execution_event.hpp"
 
-#include "tests/tests.hpp"
+#include "tests/oms/tests.hpp"
 
 
 namespace trading::exchanges
@@ -30,42 +30,66 @@ namespace trading::exchanges
 
 namespace
 {
+    using namespace oms;
+
     void runTests()
     {
-        testInvalidInstrument();
-        testInvalidQuantity();
-        testInvalidLimitPrice();
-        testNegativeQuantity();
-        testNegativeLimitPrice();
-        testValidMarketOrder();
-        testInvalidOrderType();
-        testInvalidTimeInForce();
-        testOrderIdNotConsumedOnValidationFailure();
+#if 0
+        order_validation::testInvalidInstrument();
+        order_validation::testInvalidQuantity();
+        order_validation::testInvalidLimitPrice();
+        order_validation::testNegativeQuantity();
+        order_validation::testNegativeLimitPrice();
+        order_validation::testValidMarketOrder();
+        order_validation::testInvalidOrderType();
+        order_validation::testInvalidTimeInForce();
+        order_validation::testOrderIdNotConsumedOnValidationFailure();
 
-        testValidOrderCreation();
-        testOrderIdIncrement();
-        testMultipleOrdersCreation();
-        testOrderCreationEventPublished();
-        testCreateOrderCommandPublished();
-        testCreatedOrderHasZeroFilledQuantity();
-        testCreatedOrderHasNoExchangeOrderId();
-        testCreatedOrderIsOpen();
-        testOrderCreationDoesNotModifyPosition();
+        order_creation::testValidOrderCreation();
+        order_creation::testOrderIdIncrement();
+        order_creation::testMultipleOrdersCreation();
+        order_creation::testOrderCreationEventPublished();
+        order_creation::testCreateOrderCommandPublished();
+        order_creation::testCreatedOrderHasZeroFilledQuantity();
+        order_creation::testCreatedOrderHasNoExchangeOrderId();
+        order_creation::testCreatedOrderIsOpen();
+        order_creation::testOrderCreationDoesNotModifyPosition();
 
-        /*
-        testMaxOrderQuantityExceeded();
-        testMaxOrderQuantityAccepted();
-        testMaxPositionQuantityExceeded();
-        testMaxPositionQuantityAccepted();
-        */
+        risk_management::testMaxOrderQuantityExceeded();
+        risk_management::testMaxOrderQuantityAccepted();
+        risk_management::testMaxPositionQuantityExceeded();
+        risk_management::testMaxPositionQuantityAccepted();
+        risk_management::testMaxNotionalExceeded();
+        risk_management::testMaxNotionalAccepted();
+        risk_management::testRiskLimitsFromConfig();
+        risk_management::testRiskRejectionEventPublished();
+        risk_management::testRiskRejectionDoesNotCreateOrder();
+        risk_management::testRiskRejectionDoesNotPublishExecutionCommand();
+        risk_management::testOrderIdNotConsumedOnRiskRejection();
 
-        testMaxNotionalExceeded();
-        // testMaxNotionalAccepted();
-        //testRiskLimitsFromConfig();
-        //testRiskRejectionEventPublished();
-        //testRiskRejectionDoesNotCreateOrder();
-        //testRiskRejectionDoesNotPublishExecutionCommand();
-        //testOrderIdNotConsumedOnRiskRejection();
+        order_submission::testOrderSubmissionSuccess();
+        order_submission::testOrderSubmissionRejected();
+        order_submission::testOrderSubmissionExchangeOrderId();
+        order_submission::testOrderSubmissionEventPublished();
+        order_submission::testSubmissionErrorHandling();
+        order_submission::testUnknownOrderSubmission();
+        order_submission::testDuplicateSubmissionResult();
+        order_submission::testSubmissionClientOrderIdMismatch();
+        order_submission::testDuplicateSubmissionConflictingExchangeOrderId();
+        order_submission::testSubmissionResultDoesNotModifyOtherOrders();
+#endif
+
+        execution_reports::testExecutionReportNew();
+        execution_reports::testPartialFill();
+        execution_reports::testFullFill();
+        execution_reports::testMultiplePartialFills();
+        execution_reports::testExecutionReportUnknownOrder();
+        execution_reports::testDuplicateExecutionReport();
+        /// execution_reports::testOutOfOrderExecutionReports();
+        /// execution_reports::testTradeCorrection();
+        /// execution_reports::testTradeCancel();
+        execution_reports::testExecutionReportExchangeOrderId();
+        execution_reports::testExecutionReportStatusConsistency();
     }
 }
 

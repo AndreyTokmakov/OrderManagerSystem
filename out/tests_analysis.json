@@ -1,0 +1,68 @@
+{
+  "analysis_date": "Dec 17, 2026",
+  "project": "Order Manager System",
+  "tests": [
+    {
+      "file": "test_order_creation.cpp",
+      "description": "Tests for order creation and management",
+      "count": 20,
+      "key_features": ["Order creation with different instruments", "Time-in-force validation", "Price checks", "Quantity validation", "Order type validation", "Strategy order event processing", "Order lifecycle state management"],
+      "coverage": "Complete order creation flow testing",
+      "gaps": ["Partial fill scenarios", "Order modification after creation", "Cancellation edge cases", "Multi-leg order creation"]
+    },
+    {
+      "file": "test_order_validation.cpp",
+      "description": "Tests for order validation rules",
+      "count": 8,
+      "key_features": ["Invalid instrument rejection", "Side and type combinations validation", "Price below zero rejection", "Quantity limits enforcement", "Invalid order type validation", "Invalid time-in-force validation"],
+      "coverage": "Basic validation rules",
+      "gaps": ["Cross-product limit validation", "Correlation-based limits", "Time-based validation windows"]
+    },
+    {
+      "file": "test_order_submission.cpp",
+      "description": "Tests for order submission process",
+      "count": 7,
+      "key_features": ["Successful submission workflow", "Gateway error handling", "Order response processing", "Status update verification", "Submission event handling"],
+      "coverage": "Submission flow and error handling",
+      "gaps": ["Connection recovery", "Rate limiting scenarios", "Rejection recovery"]
+    },
+    {
+      "file": "test_risk_management.cpp",
+      "description": "Tests for risk limits enforcement",
+      "count": 6,
+      "key_features": ["Position limit enforcement", "Daily loss limit checks", "Exposure limits validation", "Risk alert generation", "Limit violation rejection"],
+      "coverage": "Risk limit checks",
+      "gaps": ["Concurrent position updates", "Real-time exposure calculation", "Pre-trade vs post-trade checks"]
+    },
+    {
+      "file": "test_execution_reports.cpp",
+      "description": "Tests for execution report handling",
+      "count": 6,
+      "key_features": ["Report generation on execution", "Fill confirmation processing", "Partial fill reporting", "Order complete reports", "Event timestamp tracking"],
+      "coverage": "Execution event reporting",
+      "gaps": ["Concurrent execution handling", "Report ordering guarantees", "Duplicate report prevention", "Event replay scenarios"]
+    }
+  ],
+  "overall_coverage_score": 72,
+  "critical_gaps": [
+    "Multi-leg order tests",
+    "Order modification lifecycle",
+    "Cross-system integration",
+    "Stress/latency tests",
+    "Fault injection tests"
+  ],
+  "recommendations": [
+    "Add multi-leg order creation tests",
+    "Implement order modification tests",
+    "Add concurrent execution tests",
+    "Create fault injection test suite",
+    "Develop performance/latency tests"
+  ],
+  "suggested_new_tests": [
+    "test_multi_leg_orders.cpp",
+    "test_order_lifecycle.cpp",
+    "test_concurrent_executions.cpp",
+    "test_stress_performance.cpp",
+    "test_fault_injection.cpp"
+  ]
+}

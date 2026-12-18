@@ -72,12 +72,11 @@ namespace trading::risk
 
         if (!limits.maxNotional.isZero())
         {
-            const WideValue price = static_cast<WideValue>(request.price.raw());
-            const WideValue quantity = static_cast<WideValue>(request.quantity.raw());
-            const WideValue notional = price * quantity / trading::Price::Scale;
+            const WideValue price = request.price.raw();
+            const WideValue quantity = request.quantity.raw();
+            const WideValue notional = price * quantity;
 
-            if (absolute(notional) > static_cast<WideValue>(limits.maxNotional.raw()))
-            {
+            if (absolute(notional) > static_cast<WideValue>(limits.maxNotional.raw())) {
                 reason = RiskReason::MaxNotional;
                 return RiskResult::Rejected;
             }

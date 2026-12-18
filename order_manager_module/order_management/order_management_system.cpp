@@ -6,6 +6,56 @@
 #include <tuple>
 #include <utility>
 
+namespace
+{
+    using namespace trading::execution;
+
+
+    /**
+     * Determines whether a submission error represents a definitive failure.
+     *
+     * Definitive errors guarantee that the order was not accepted by the Exchange.
+     * In this case, OMS can safely transition the order to Rejected.
+     *
+     * Ambiguous errors do not provide enough information to determine whether
+     * the Exchange accepted the order. The request may have reached the Exchange,
+     * while the response was lost, delayed, or could not be processed.
+     *
+     * Treating an ambiguous error as a definitive rejection may cause Strategy
+     * to submit the same order again, resulting in duplicate active orders on
+     * the Exchange and potentially unintended market exposure.
+     *
+     * Ambiguous outcomes must therefore remain unresolved until their actual
+     * state is determined through Execution Reports or Recovery & Reconciliation.
+     *
+     * @param errorCode Submission error reported by the Execution layer.
+     * @return true if the error guarantees that the Exchange did not accept
+     *         the order; false if the submission outcome is uncertain.
+     */
+    [[nodiscard]]
+    bool isSubmissionOutcomeDefinitive(const ErrorCode errorCode) noexcept
+    {
+        using enum ErrorCode;
+        switch (errorCode)
+        {
+            case InvalidRequest:
+            case SigningFailed:
+            case ExchangeRejected:
+            case RateLimited:
+            case SessionUnavailable:
+                return true;
+
+            case TransportError:
+            case InvalidResponse:
+            case Timeout:
+            case Unknown:
+                return false;
+        }
+
+        return false;
+    }
+}
+
 
 namespace trading::order_management
 {
@@ -14,7 +64,7 @@ namespace trading::order_management
                                                  common::CVQueue<ExecutionResult>& executionResultQueue,
                                                  common::CVQueue<execution::ExecutionCommand>& executionCommandQueue,
                                                  common::CVQueue<strategy::StrategyEvent>& strategyEventsQueue) :
-       riskManager { config.riskLimits },
+        riskManager { config.riskLimits },
         positionManager {},
         strategyOmsQueue { strategyOrderCmdQueue },
         executionResultQueue { executionResultQueue },
@@ -120,9 +170,7 @@ namespace trading::order_management
             return;
         }
 
-        const position::Position& position =
-            positionManager.getOrDefault(request.instrument);
-
+        const position::Position& position = positionManager.getOrDefault(request.instrument);
         if (riskManager.checkOrder(request, position) == risk::RiskResult::Rejected)
         {
             publishStrategyEvent(strategy::StrategyOrderEvent {
@@ -164,7 +212,7 @@ namespace trading::order_management
             return;
         }
 
-        Order& order = iter->second;
+        const Order& order = iter->second;
         publishOrderEvent(order);
 
         publishExecutionCommand(execution::CreateOrderCommand {
@@ -347,22 +395,29 @@ namespace trading::order_management
         publishOrderEvent(order);
     }
 
-    void OrderManagementSystem::process(const execution::OrderSubmissionEvent& event)
+    void OrderManagementSystem::process(const OrderSubmissionEvent& event)
     {
-        const auto iter = orders.find(event.orderId);
-        if (iter == orders.end())
+        if (event.response.has_value() && event.response->clientOrderId != event.orderId){
             return;
+        }
+        const auto iter = orders.find(event.orderId);
+        if (iter == orders.end()) {
+            return;
+        }
 
         Order& order = iter->second;
-
+        if (order.status != OrderStatus::PendingNew)
+            return;
         if (!event.response.has_value())
         {
+            if (!isSubmissionOutcomeDefinitive(event.response.error().code))
+                return;
             order.status = OrderStatus::Rejected;
             publishOrderEvent(order);
             return;
         }
 
-        const execution::OrderSubmissionResult& response = event.response.value();
+        const OrderSubmissionResult& response = event.response.value();
 
         order.exchangeOrderId = response.exchangeOrderId;
         order.status = response.status;

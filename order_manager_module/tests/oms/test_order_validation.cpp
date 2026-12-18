@@ -7,7 +7,7 @@ Author      : Andrei Tokmakov
 #include "oms_fixture.hpp"
 #include "test_support/testing.hpp"
 
-namespace
+namespace oms::order_validation
 {
     using namespace trading;
 
@@ -63,219 +63,222 @@ namespace
     }
 }
 
-void testInvalidInstrument()
+namespace oms::order_validation
 {
-    tests::OmsFixture fixture;
+    void testInvalidInstrument()
+    {
+        tests::OmsFixture fixture;
 
-    OrderRequestParams params {};
-    params.instrument = 0;
+        OrderRequestParams params {};
+        params.instrument = 0;
 
-    const OrderRequest request = makeRequest(params);
+        const OrderRequest request = makeRequest(params);
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    AssertTrue(fixture.orderCount() == 0,"Invalid instrument must not create an order");
-    checkRejectedEvent(fixture);
-}
+        AssertTrue(fixture.orderCount() == 0,"Invalid instrument must not create an order");
+        checkRejectedEvent(fixture);
+    }
 
-void testInvalidQuantity()
-{
-    tests::OmsFixture fixture;
+    void testInvalidQuantity()
+    {
+        tests::OmsFixture fixture;
 
-    OrderRequestParams params {};
-    params.quantity = Quantity { 0 };
+        OrderRequestParams params {};
+        params.quantity = Quantity { 0 };
 
-    const OrderRequest request = makeRequest(params);
+        const OrderRequest request = makeRequest(params);
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
-    AssertTrue(fixture.orderCount() == 0, "Invalid quantity must not create an order");
-    checkRejectedEvent(fixture);
-}
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
+        AssertTrue(fixture.orderCount() == 0, "Invalid quantity must not create an order");
+        checkRejectedEvent(fixture);
+    }
 
-void testInvalidLimitPrice()
-{
-    tests::OmsFixture fixture;
+    void testInvalidLimitPrice()
+    {
+        tests::OmsFixture fixture;
 
-    OrderRequestParams params {};
-    params.price = Price { 0 };
+        OrderRequestParams params {};
+        params.price = Price { 0 };
 
-    const OrderRequest request = makeRequest(params);
+        const OrderRequest request = makeRequest(params);
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    fixture.run();
-    AssertTrue(fixture.orderCount() == 0,"Invalid limit price must not create an order");
+        fixture.run();
+        AssertTrue(fixture.orderCount() == 0,"Invalid limit price must not create an order");
 
-    checkRejectedEvent(fixture);
-}
+        checkRejectedEvent(fixture);
+    }
 
-// Проверяем, что отрицательное количество отклоняется.
-void testNegativeQuantity()
-{
-    tests::OmsFixture fixture;
+    // Проверяем, что отрицательное количество отклоняется.
+    void testNegativeQuantity()
+    {
+        tests::OmsFixture fixture;
 
-    const OrderRequest request = makeRequest({
-        .quantity = Quantity { -10 }
-    });
+        const OrderRequest request = makeRequest({
+            .quantity = Quantity { -10 }
+        });
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    fixture.run();
+        fixture.run();
 
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent =
-        std::get_if<StrategyOrderEvent>(&event);
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent =
+            std::get_if<StrategyOrderEvent>(&event);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::Rejected, orderEvent->status);
-    AssertEqual(OrderId {}, orderEvent->orderId);
-}
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::Rejected, orderEvent->status);
+        AssertEqual(OrderId {}, orderEvent->orderId);
+    }
 
-// Проверяем, что отрицательная цена отклоняется.
-void testNegativeLimitPrice()
-{
-    tests::OmsFixture fixture;
+    // Проверяем, что отрицательная цена отклоняется.
+    void testNegativeLimitPrice()
+    {
+        tests::OmsFixture fixture;
 
-    const OrderRequest request = makeRequest({
-        .price = Price { -100 }
-    });
+        const OrderRequest request = makeRequest({
+            .price = Price { -100 }
+        });
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    fixture.run();
+        fixture.run();
 
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::Rejected, orderEvent->status);
-    AssertEqual(OrderId {}, orderEvent->orderId);
-}
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::Rejected, orderEvent->status);
+        AssertEqual(OrderId {}, orderEvent->orderId);
+    }
 
-// Проверяем, что Market Order принимается с нулевой ценой.
-// Для Market Order положительная Limit Price не требуется.
-void testValidMarketOrder()
-{
-    tests::OmsFixture fixture;
+    // Проверяем, что Market Order принимается с нулевой ценой.
+    // Для Market Order положительная Limit Price не требуется.
+    void testValidMarketOrder()
+    {
+        tests::OmsFixture fixture;
 
-    const OrderRequest request = makeRequest({
-        .type = OrderType::Market,
-        .price = Price {}
-    });
+        const OrderRequest request = makeRequest({
+            .type = OrderType::Market,
+            .price = Price {}
+        });
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-    fixture.run();
+        fixture.run();
 
-    AssertEqual(std::size_t { 1 }, fixture.orderCount());
+        AssertEqual(std::size_t { 1 }, fixture.orderCount());
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent =  std::get_if<StrategyOrderEvent>(&event);
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent =  std::get_if<StrategyOrderEvent>(&event);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::PendingNew, orderEvent->status);
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::PendingNew, orderEvent->status);
 
-    const Order* order = fixture.findOrder(orderEvent->orderId);
+        const Order* order = fixture.findOrder(orderEvent->orderId);
 
-    AssertNotNull(order, "Market order must exist in OMS");
-    AssertEqual(OrderType::Market, order->type);
-    AssertEqual(Price {}, order->price);
+        AssertNotNull(order, "Market order must exist in OMS");
+        AssertEqual(OrderType::Market, order->type);
+        AssertEqual(Price {}, order->price);
 
-    const ExecutionCommand command = fixture.popExecutionCommand();
-    const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
+        const ExecutionCommand command = fixture.popExecutionCommand();
+        const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
 
-    AssertNotNull(createCommand, "Expected CreateOrderCommand");
-    AssertEqual(OrderType::Market, createCommand->type);
-    AssertEqual(Price {}, createCommand->price);
-}
+        AssertNotNull(createCommand, "Expected CreateOrderCommand");
+        AssertEqual(OrderType::Market, createCommand->type);
+        AssertEqual(Price {}, createCommand->price);
+    }
 
-void testInvalidOrderType()
-{
-    tests::OmsFixture fixture;
-    const OrderRequest request = makeRequest({
-        .type = static_cast<OrderType>(255)
-    });
+    void testInvalidOrderType()
+    {
+        tests::OmsFixture fixture;
+        const OrderRequest request = makeRequest({
+            .type = static_cast<OrderType>(255)
+        });
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::Rejected, orderEvent->status);
-    AssertEqual(OrderId {}, orderEvent->orderId);
-}
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::Rejected, orderEvent->status);
+        AssertEqual(OrderId {}, orderEvent->orderId);
+    }
 
-void testInvalidTimeInForce()
-{
-    tests::OmsFixture fixture;
+    void testInvalidTimeInForce()
+    {
+        tests::OmsFixture fixture;
 
-    const OrderRequest request = makeRequest({
-        .timeInForce = static_cast<TimeInForce>(255)
-    });
+        const OrderRequest request = makeRequest({
+            .timeInForce = static_cast<TimeInForce>(255)
+        });
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { request });
-    fixture.run();
+        fixture.sendStrategyCommand(StrategyOrderCommand { request });
+        fixture.run();
 
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
-    const StrategyEvent event = fixture.popStrategyEvent();
-    const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
+        const StrategyEvent event = fixture.popStrategyEvent();
+        const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
 
-    AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::Rejected, orderEvent->status);
-    AssertEqual(OrderId {}, orderEvent->orderId);
-}
+        AssertNotNull(orderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::Rejected, orderEvent->status);
+        AssertEqual(OrderId {}, orderEvent->orderId);
+    }
 
-// Проверяем, что отклонённый запрос не расходует OrderId.
-void testOrderIdNotConsumedOnValidationFailure()
-{
-    tests::OmsFixture fixture;
+    // Проверяем, что отклонённый запрос не расходует OrderId.
+    void testOrderIdNotConsumedOnValidationFailure()
+    {
+        tests::OmsFixture fixture;
 
-    const OrderId expectedOrderId = fixture.nextOrderId();
-    const OrderRequest invalidRequest = makeRequest({
-        .quantity = Quantity { 0 }
-    });
+        const OrderId expectedOrderId = fixture.nextOrderId();
+        const OrderRequest invalidRequest = makeRequest({
+            .quantity = Quantity { 0 }
+        });
 
-    const OrderRequest validRequest = makeRequest();
+        const OrderRequest validRequest = makeRequest();
 
-    fixture.sendStrategyCommand(StrategyOrderCommand { invalidRequest });
-    fixture.sendStrategyCommand(StrategyOrderCommand { validRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { invalidRequest });
+        fixture.sendStrategyCommand(StrategyOrderCommand { validRequest });
 
-    fixture.run();
+        fixture.run();
 
-    AssertEqual(std::size_t { 1 }, fixture.orderCount());
+        AssertEqual(std::size_t { 1 }, fixture.orderCount());
 
-    const StrategyEvent rejectedEvent = fixture.popStrategyEvent();
-    const StrategyOrderEvent* rejectedOrderEvent = std::get_if<StrategyOrderEvent>(&rejectedEvent);
+        const StrategyEvent rejectedEvent = fixture.popStrategyEvent();
+        const StrategyOrderEvent* rejectedOrderEvent = std::get_if<StrategyOrderEvent>(&rejectedEvent);
 
-    AssertNotNull(rejectedOrderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::Rejected, rejectedOrderEvent->status);
-    AssertEqual(OrderId {}, rejectedOrderEvent->orderId);
+        AssertNotNull(rejectedOrderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::Rejected, rejectedOrderEvent->status);
+        AssertEqual(OrderId {}, rejectedOrderEvent->orderId);
 
-    const StrategyEvent acceptedEvent = fixture.popStrategyEvent();
-    const StrategyOrderEvent* acceptedOrderEvent = std::get_if<StrategyOrderEvent>(&acceptedEvent);
+        const StrategyEvent acceptedEvent = fixture.popStrategyEvent();
+        const StrategyOrderEvent* acceptedOrderEvent = std::get_if<StrategyOrderEvent>(&acceptedEvent);
 
-    AssertNotNull(acceptedOrderEvent, "Expected StrategyOrderEvent");
-    AssertEqual(OrderStatus::PendingNew, acceptedOrderEvent->status);
-    AssertEqual(expectedOrderId, acceptedOrderEvent->orderId);
+        AssertNotNull(acceptedOrderEvent, "Expected StrategyOrderEvent");
+        AssertEqual(OrderStatus::PendingNew, acceptedOrderEvent->status);
+        AssertEqual(expectedOrderId, acceptedOrderEvent->orderId);
 
-    const Order* order = fixture.findOrder(expectedOrderId);
+        const Order* order = fixture.findOrder(expectedOrderId);
 
-    AssertNotNull(order, "Expected created order");
+        AssertNotNull(order, "Expected created order");
 
-    const ExecutionCommand command = fixture.popExecutionCommand();
-    const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
+        const ExecutionCommand command = fixture.popExecutionCommand();
+        const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
 
-    AssertNotNull(createCommand, "Expected CreateOrderCommand");
-    AssertEqual(expectedOrderId, createCommand->orderId);
+        AssertNotNull(createCommand, "Expected CreateOrderCommand");
+        AssertEqual(expectedOrderId, createCommand->orderId);
+    }
 }

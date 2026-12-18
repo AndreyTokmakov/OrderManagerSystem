@@ -75,6 +75,12 @@ namespace trading::tests
             return !executionCommandQueue.empty();
         }
 
+        [[nodiscard]]
+        bool hasStrategyEvent() const noexcept
+        {
+            return !strategyEventsQueue.empty();
+        }
+
         void run()
         {
             strategyOrderCmdQueue.close();

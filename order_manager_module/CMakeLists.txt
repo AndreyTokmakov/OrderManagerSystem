@@ -89,6 +89,8 @@ add_executable(${PROJECT_NAME}
         ${TESTS}/oms/test_order_validation.cpp
         ${TESTS}/oms/test_order_creation.cpp
         ${TESTS}/oms/test_risk_management.cpp
+        ${TESTS}/oms/test_order_submission.cpp
+        ${TESTS}/oms/test_execution_reports.cpp
 )
 
 TARGET_LINK_LIBRARIES(${PROJECT_NAME}

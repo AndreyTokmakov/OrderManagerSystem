@@ -1,7 +1,7 @@
 #include "oms_fixture.hpp"
 #include "test_support/testing.hpp"
 
-namespace
+namespace oms::risk_management
 {
     using namespace trading;
 
@@ -38,14 +38,14 @@ namespace
     OrderRequest makeRequest(const OrderRequestParams& params = {}) noexcept
     {
         return {
-            params.instrument,
-            params.side,
-            params.type,
-            params.timeInForce,
-            params.price,
-            params.quantity,
-            params.strategyId,
-            params.timestamp
+            .instrument = params.instrument,
+            .side = params.side,
+            .type = params.type,
+            .timeInForce = params.timeInForce,
+            .price = params.price,
+            .quantity = params.quantity,
+            .strategyId = params.strategyId,
+            .timestamp = params.timestamp
         };
     }
 
@@ -99,259 +99,253 @@ namespace
     }
 }
 
-void testMaxOrderQuantityExceeded()
+
+namespace oms::risk_management
 {
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
+    void testMaxOrderQuantityExceeded()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
+    }
+
+    void testMaxOrderQuantityAccepted()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 10 }
+        }));
+
+        fixture.run();
+
+        const StrategyOrderEvent event = checkAcceptedEvent(fixture);
+        const CreateOrderCommand command = popCreateOrderCommand(fixture);
+
+        AssertNotEqual(OrderId {}, event.orderId);
+        AssertEqual(std::size_t { 1 }, fixture.orderCount());
+    }
+
+    void testMaxPositionQuantityExceeded()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 1000 },
+            .maxPositionQuantity = Quantity { 10 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
+    }
+
+    void testMaxPositionQuantityAccepted()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 1000 },
+            .maxPositionQuantity = Quantity { 10 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 10 }
+        }));
+
+        fixture.run();
+
+        const StrategyOrderEvent event = checkAcceptedEvent(fixture);
+        const CreateOrderCommand command = popCreateOrderCommand(fixture);
+
+        AssertNotEqual(OrderId {}, event.orderId);
+        AssertEqual(std::size_t { 1 }, fixture.orderCount());
+    }
+
+    void testMaxNotionalExceeded()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 1000 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .price = Price { 100 },
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
+    }
+
+    void testMaxNotionalAccepted()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 1000 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .price = Price { 100 },
+            .quantity = Quantity { 10 }
+        }));
+
+        fixture.run();
+
+        const StrategyOrderEvent event = checkAcceptedEvent(fixture);
+        const CreateOrderCommand _ = popCreateOrderCommand(fixture);
+
+        AssertNotEqual(OrderId {}, event.orderId);
+        AssertEqual(std::size_t { 1 }, fixture.orderCount());
+    }
+
+    void testRiskLimitsFromConfig()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
 
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
-}
-
-void testMaxOrderQuantityAccepted()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 10 }
-    }));
-
-    fixture.run();
-
-    const StrategyOrderEvent event = checkAcceptedEvent(fixture);
-    const CreateOrderCommand command = popCreateOrderCommand(fixture);
-
-    AssertNotEqual(OrderId {}, event.orderId);
-    AssertEqual(std::size_t { 1 }, fixture.orderCount());
-}
-
-void testMaxPositionQuantityExceeded()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 1000 },
-        .maxPositionQuantity = Quantity { 10 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
-}
-
-void testMaxPositionQuantityAccepted()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 1000 },
-        .maxPositionQuantity = Quantity { 10 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 10 }
-    }));
-
-    fixture.run();
-
-    const StrategyOrderEvent event = checkAcceptedEvent(fixture);
-    const CreateOrderCommand command = popCreateOrderCommand(fixture);
-
-    AssertNotEqual(OrderId {}, event.orderId);
-    AssertEqual(std::size_t { 1 }, fixture.orderCount());
-}
-
-void testMaxNotionalExceeded()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 1000 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .price = Price { 100 },
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
-}
-
-void testMaxNotionalAccepted()
-{
-    constexpr RiskLimits limits {
-        .maxOrderQuantity = Quantity { 1000 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .price = Price { 100 },
-        .quantity = Quantity { 10 }
-    }));
-
-    fixture.run();
-
-    const StrategyOrderEvent event = checkAcceptedEvent(fixture);
-    const CreateOrderCommand _ = popCreateOrderCommand(fixture);
-
-    AssertNotEqual(OrderId {}, event.orderId);
-    AssertEqual(std::size_t { 1 }, fixture.orderCount());
-}
-
-void testRiskLimitsFromConfig()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
-}
-
-void testRiskRejectionEventPublished()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    const StrategyOrderEvent event = popOrderEvent(fixture);
-
-    AssertEqual(OrderStatus::Rejected, event.status);
-    AssertEqual(InstrumentId { 1 }, event.instrument);
-    AssertEqual(StrategyId { 1 }, event.strategyId);
-}
-
-void testRiskRejectionDoesNotCreateOrder()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertEqual(std::size_t { 0 }, fixture.orderCount());
-}
-
-void testRiskRejectionDoesNotPublishExecutionCommand()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertTrue(
-        !fixture.hasExecutionCommand(),
-        "Rejected order must not publish an ExecutionCommand"
-    );
-}
-
-void testOrderIdNotConsumedOnRiskRejection()
-{
-    RiskLimits limits {
-        .maxOrderQuantity = Quantity { 10 },
-        .maxPositionQuantity = Quantity { 1000 },
-        .maxNotional = Price { 1'000'000 }
-    };
-
-    const config::Config cfg = makeConfig(limits);
-    tests::OmsFixture fixture { cfg };
-
-    const OrderId expectedOrderId = fixture.nextOrderId();
-
-    fixture.sendStrategyCommand(makeRequest({
-        .quantity = Quantity { 11 }
-    }));
-
-    fixture.run();
-
-    checkRejectedEvent(fixture);
-
-    AssertEqual(expectedOrderId, fixture.nextOrderId());
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
+    }
+
+    void testRiskRejectionEventPublished()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        const StrategyOrderEvent event = popOrderEvent(fixture);
+
+        AssertEqual(OrderStatus::Rejected, event.status);
+        AssertEqual(InstrumentId { 1 }, event.instrument);
+        AssertEqual(StrategyId { 1 }, event.strategyId);
+    }
+
+    void testRiskRejectionDoesNotCreateOrder()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertEqual(std::size_t { 0 }, fixture.orderCount());
+    }
+
+    void testRiskRejectionDoesNotPublishExecutionCommand()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertTrue(!fixture.hasExecutionCommand(),"Rejected order must not publish an ExecutionCommand");
+    }
+
+    void testOrderIdNotConsumedOnRiskRejection()
+    {
+        constexpr RiskLimits limits {
+            .maxOrderQuantity = Quantity { 10 },
+            .maxPositionQuantity = Quantity { 1000 },
+            .maxNotional = Price { 1'000'000 }
+        };
+
+        const config::Config cfg = makeConfig(limits);
+        tests::OmsFixture fixture { cfg };
+
+        const OrderId expectedOrderId = fixture.nextOrderId();
+
+        fixture.sendStrategyCommand(makeRequest({
+            .quantity = Quantity { 11 }
+        }));
+
+        fixture.run();
+
+        checkRejectedEvent(fixture);
+        AssertEqual(expectedOrderId, fixture.nextOrderId());
+    }
 }
