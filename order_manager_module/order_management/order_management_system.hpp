@@ -91,6 +91,9 @@ namespace trading::order_management
         static bool isOpen(const Order& order) noexcept;
 
         [[nodiscard]]
+        static bool isTerminal(OrderStatus status) noexcept;
+
+        [[nodiscard]]
         static OrderStatus statusAfterCancelRejection(const Order& order) noexcept;
 
         [[nodiscard]]

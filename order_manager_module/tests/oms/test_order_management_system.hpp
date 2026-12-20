@@ -54,6 +54,16 @@ namespace trading::tests
             return oms.positionManager.find(instrument);
         }
 
+        void processStrategyCommand(const order_management::StrategyOrderCommand& command) const
+        {
+            oms.process(command);
+        }
+
+        void processExecutionResult(const execution::ExecutionResult& result) const
+        {
+            oms.process(result);
+        }
+
     private:
         order_management::OrderManagementSystem& oms;
     };

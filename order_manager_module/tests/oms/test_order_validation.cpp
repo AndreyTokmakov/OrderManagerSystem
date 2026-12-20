@@ -75,7 +75,7 @@ namespace oms::order_validation
         const OrderRequest request = makeRequest(params);
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         AssertTrue(fixture.orderCount() == 0,"Invalid instrument must not create an order");
         checkRejectedEvent(fixture);
@@ -91,7 +91,7 @@ namespace oms::order_validation
         const OrderRequest request = makeRequest(params);
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
         AssertTrue(fixture.orderCount() == 0, "Invalid quantity must not create an order");
         checkRejectedEvent(fixture);
     }
@@ -107,7 +107,7 @@ namespace oms::order_validation
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
         AssertTrue(fixture.orderCount() == 0,"Invalid limit price must not create an order");
 
         checkRejectedEvent(fixture);
@@ -124,7 +124,7 @@ namespace oms::order_validation
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
@@ -148,7 +148,7 @@ namespace oms::order_validation
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
@@ -173,7 +173,7 @@ namespace oms::order_validation
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 1 }, fixture.orderCount());
 
@@ -205,7 +205,7 @@ namespace oms::order_validation
         });
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
@@ -226,7 +226,7 @@ namespace oms::order_validation
         });
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
 
@@ -253,7 +253,7 @@ namespace oms::order_validation
         fixture.sendStrategyCommand(StrategyOrderCommand { invalidRequest });
         fixture.sendStrategyCommand(StrategyOrderCommand { validRequest });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 1 }, fixture.orderCount());
 

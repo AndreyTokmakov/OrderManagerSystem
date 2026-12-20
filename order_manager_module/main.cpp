@@ -44,7 +44,9 @@ namespace
         order_validation::testInvalidOrderType();
         order_validation::testInvalidTimeInForce();
         order_validation::testOrderIdNotConsumedOnValidationFailure();
+#endif
 
+#if 0
         order_creation::testValidOrderCreation();
         order_creation::testOrderIdIncrement();
         order_creation::testMultipleOrdersCreation();
@@ -54,7 +56,9 @@ namespace
         order_creation::testCreatedOrderHasNoExchangeOrderId();
         order_creation::testCreatedOrderIsOpen();
         order_creation::testOrderCreationDoesNotModifyPosition();
+#endif
 
+#if 0
         risk_management::testMaxOrderQuantityExceeded();
         risk_management::testMaxOrderQuantityAccepted();
         risk_management::testMaxPositionQuantityExceeded();
@@ -66,7 +70,9 @@ namespace
         risk_management::testRiskRejectionDoesNotCreateOrder();
         risk_management::testRiskRejectionDoesNotPublishExecutionCommand();
         risk_management::testOrderIdNotConsumedOnRiskRejection();
+#endif
 
+#if 0
         order_submission::testOrderSubmissionSuccess();
         order_submission::testOrderSubmissionRejected();
         order_submission::testOrderSubmissionExchangeOrderId();
@@ -79,17 +85,41 @@ namespace
         order_submission::testSubmissionResultDoesNotModifyOtherOrders();
 #endif
 
+#if 1
         execution_reports::testExecutionReportNew();
         execution_reports::testPartialFill();
         execution_reports::testFullFill();
         execution_reports::testMultiplePartialFills();
+        execution_reports::testPartialFillThenFullFill();
         execution_reports::testExecutionReportUnknownOrder();
         execution_reports::testDuplicateExecutionReport();
         /// execution_reports::testOutOfOrderExecutionReports();
         /// execution_reports::testTradeCorrection();
         /// execution_reports::testTradeCancel();
-        execution_reports::testExecutionReportExchangeOrderId();
+        execution_reports::testExecutionReportSetsExchangeOrderId();
         execution_reports::testExecutionReportStatusConsistency();
+#endif
+
+#if 0
+        order_lifecycle::testCancelFilledOrder();
+        order_lifecycle::testCancelPartiallyFilledOrder();
+        order_lifecycle::testCancelStrategyOwnership();
+        order_lifecycle::testCancelUnknownOrder();
+        order_lifecycle::testCancelAlreadyCanceledOrder();
+        order_lifecycle::testCancelPendingNewOrder();
+        order_lifecycle::testPendingNewToNew();
+        order_lifecycle::testPendingNewToRejected();
+        order_lifecycle::testNewToPartiallyFilled();
+        order_lifecycle::testPartiallyFilledToFilled();
+        order_lifecycle::testNewToPendingCancel();
+        order_lifecycle::testPendingCancelToCanceled();
+        order_lifecycle::testPendingCancelToNew();
+        order_lifecycle::testNewToPendingReplace();
+        order_lifecycle::testPendingReplaceToNew();
+        order_lifecycle::testPendingReplaceRejected();
+        order_lifecycle::testTerminalStateImmutability();
+        order_lifecycle::testLateExecutionReportAfterCancel();
+#endif
     }
 }
 

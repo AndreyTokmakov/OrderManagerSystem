@@ -64,7 +64,7 @@ namespace oms::order_creation
         const OrderRequest request = makeRequest();
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 1 }, fixture.orderCount(), "OMS must contain one order");
 
@@ -117,7 +117,7 @@ namespace oms::order_creation
         fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
         fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 2 }, fixture.orderCount(), "OMS must contain two orders");
 
@@ -160,7 +160,7 @@ namespace oms::order_creation
         fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
         fixture.sendStrategyCommand(StrategyOrderCommand { thirdRequest });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 3 }, fixture.orderCount(),
                     "OMS must contain three orders");
@@ -206,7 +206,7 @@ namespace oms::order_creation
         const OrderRequest request = makeRequest();
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyEvent event = fixture.popStrategyEvent();
         const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
@@ -226,7 +226,7 @@ namespace oms::order_creation
         const OrderRequest request = makeRequest();
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
 
-        fixture.run();
+        fixture.stop();
 
         const ExecutionCommand command = fixture.popExecutionCommand();
         const CreateOrderCommand* createCommand = std::get_if<CreateOrderCommand>(&command);
@@ -250,7 +250,7 @@ namespace oms::order_creation
         const OrderRequest request = makeRequest();
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         const StrategyEvent event = fixture.popStrategyEvent();
         const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
@@ -271,7 +271,7 @@ namespace oms::order_creation
         const OrderRequest request = makeRequest();
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         const StrategyEvent event = fixture.popStrategyEvent();
         const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
@@ -293,7 +293,7 @@ namespace oms::order_creation
         const OrderRequest request = makeRequest();
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         const StrategyEvent event = fixture.popStrategyEvent();
         const StrategyOrderEvent* orderEvent = std::get_if<StrategyOrderEvent>(&event);
@@ -315,7 +315,7 @@ namespace oms::order_creation
         AssertTrue(fixture.findPosition(request.instrument) == nullptr, "Position must not exist before order creation");
 
         fixture.sendStrategyCommand(StrategyOrderCommand { request });
-        fixture.run();
+        fixture.stop();
 
         AssertTrue(fixture.findPosition(request.instrument) == nullptr, "Order creation must not create or modify a position");
     }
@@ -337,7 +337,7 @@ namespace oms::order_creation
         fixture.sendStrategyCommand(StrategyOrderCommand { firstRequest });
         fixture.sendStrategyCommand(StrategyOrderCommand { secondRequest });
 
-        fixture.run();
+        fixture.stop();
 
         AssertEqual(std::size_t { 2 }, fixture.orderCount());
 

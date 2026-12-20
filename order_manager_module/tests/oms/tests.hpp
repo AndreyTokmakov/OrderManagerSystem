@@ -79,6 +79,28 @@ namespace oms::execution_reports
     // void testTradeCorrection();
     // void testTradeCancel();
 
-    void testExecutionReportExchangeOrderId();
+    void testExecutionReportSetsExchangeOrderId();
     void testExecutionReportStatusConsistency();
+}
+
+namespace oms::order_lifecycle
+{
+    void testCancelFilledOrder();
+    void testCancelPartiallyFilledOrder();
+    void testCancelStrategyOwnership();
+    void testCancelUnknownOrder();
+    void testCancelAlreadyCanceledOrder();
+    void testCancelPendingNewOrder();
+    void testPendingNewToNew();
+    void testPendingNewToRejected();
+    void testNewToPartiallyFilled();
+    void testPartiallyFilledToFilled();
+    void testNewToPendingCancel();
+    void testPendingCancelToCanceled();
+    void testPendingCancelToNew();
+    void testNewToPendingReplace();
+    void testPendingReplaceToNew();
+    void testPendingReplaceRejected();
+    void testTerminalStateImmutability();
+    void testLateExecutionReportAfterCancel();
 }

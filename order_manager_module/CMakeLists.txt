@@ -91,6 +91,14 @@ add_executable(${PROJECT_NAME}
         ${TESTS}/oms/test_risk_management.cpp
         ${TESTS}/oms/test_order_submission.cpp
         ${TESTS}/oms/test_execution_reports.cpp
+        ${TESTS}/oms/test_order_lifecycle.cpp
+
+        # test_oms_events.cpp
+        # test_mass_operations.cpp
+        # test_order_modification.cpp
+        # test_position_management.cpp
+        # test_robustness_edge_cases.cpp
+        # test_strategy_events.cpp
 )
 
 TARGET_LINK_LIBRARIES(${PROJECT_NAME}

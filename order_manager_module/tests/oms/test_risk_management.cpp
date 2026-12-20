@@ -117,7 +117,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
@@ -138,7 +138,7 @@ namespace oms::risk_management
             .quantity = Quantity { 10 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent event = checkAcceptedEvent(fixture);
         const CreateOrderCommand command = popCreateOrderCommand(fixture);
@@ -162,7 +162,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
@@ -183,7 +183,7 @@ namespace oms::risk_management
             .quantity = Quantity { 10 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent event = checkAcceptedEvent(fixture);
         const CreateOrderCommand command = popCreateOrderCommand(fixture);
@@ -208,7 +208,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
@@ -230,7 +230,7 @@ namespace oms::risk_management
             .quantity = Quantity { 10 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent event = checkAcceptedEvent(fixture);
         const CreateOrderCommand _ = popCreateOrderCommand(fixture);
@@ -254,7 +254,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
@@ -275,7 +275,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent event = popOrderEvent(fixture);
 
@@ -299,7 +299,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertEqual(std::size_t { 0 }, fixture.orderCount());
@@ -320,7 +320,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertTrue(!fixture.hasExecutionCommand(),"Rejected order must not publish an ExecutionCommand");
@@ -343,7 +343,7 @@ namespace oms::risk_management
             .quantity = Quantity { 11 }
         }));
 
-        fixture.run();
+        fixture.stop();
 
         checkRejectedEvent(fixture);
         AssertEqual(expectedOrderId, fixture.nextOrderId());

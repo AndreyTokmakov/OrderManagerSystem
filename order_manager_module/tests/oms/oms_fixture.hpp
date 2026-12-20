@@ -2,6 +2,7 @@
 Name        : oms_fixture.hpp
 Created on  : 10.12.2026
 Author      : Andrei Tokmakov
+Description : OMS test fixture
 ============================================================================**/
 
 #pragma once
@@ -9,20 +10,23 @@ Author      : Andrei Tokmakov
 #include "order_management/order_management_system.hpp"
 #include "test_order_management_system.hpp"
 
+#include <chrono>
 #include <stdexcept>
+#include <thread>
+#include <utility>
 
 namespace trading::tests
 {
     class OmsFixture
     {
     public:
+        using Timeout = std::chrono::milliseconds;
+
         OmsFixture() : OmsFixture(config::Config {}) {
         }
 
         explicit OmsFixture(const config::Config& cfg) :
-            config {
-                cfg
-            },
+            config { cfg },
             oms {
                 config,
                 strategyOrderCmdQueue,
@@ -30,16 +34,20 @@ namespace trading::tests
                 executionCommandQueue,
                 strategyEventsQueue
             },
-            accessor {
-                oms
-            }
+            accessor { oms }
         {
+            oms.start();
+        }
+
+        ~OmsFixture()
+        {
+            finish();
         }
 
         OmsFixture(const OmsFixture&) = delete;
         OmsFixture& operator=(const OmsFixture&) = delete;
 
-        void sendStrategyCommand(const order_management::StrategyOrderCommand &command)
+        void sendStrategyCommand(const order_management::StrategyOrderCommand& command)
         {
             strategyOrderCmdQueue.push(command);
         }
@@ -53,9 +61,11 @@ namespace trading::tests
         strategy::StrategyEvent popStrategyEvent()
         {
             strategy::StrategyEvent event {};
-            if (!strategyEventsQueue.tryPop(event)) {
+
+            if (!waitForPop(strategyEventsQueue, event, Timeout { 1000 })) {
                 throw std::runtime_error { "Expected StrategyEvent was not published" };
             }
+
             return event;
         }
 
@@ -63,9 +73,11 @@ namespace trading::tests
         execution::ExecutionCommand popExecutionCommand()
         {
             execution::ExecutionCommand command {};
-            if (!executionCommandQueue.tryPop(command)) {
+
+            if (!waitForPop(executionCommandQueue, command, Timeout { 1000 })) {
                 throw std::runtime_error { "Expected ExecutionCommand was not published" };
             }
+
             return command;
         }
 
@@ -81,15 +93,24 @@ namespace trading::tests
             return !strategyEventsQueue.empty();
         }
 
-        void run()
+        void stop()
         {
+            finish();
+        }
+
+        void finish()
+        {
+            if (stopped) {
+                return;
+            }
+
             strategyOrderCmdQueue.close();
             executionResultQueue.close();
 
-            oms.run();
-        }
+            oms.stop();
 
-        // OMS state inspection
+            stopped = true;
+        }
 
         [[nodiscard]]
         const order_management::Order* findOrder(const OrderId orderId) const
@@ -122,6 +143,23 @@ namespace trading::tests
         }
 
     private:
+        template<typename Queue, typename T>
+        [[nodiscard]]
+        static bool waitForPop(Queue& queue, T& value, const Timeout timeout)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + timeout;
+
+            do {
+                if (queue.tryPop(value)) {
+                    return true;
+                }
+
+                std::this_thread::yield();
+            } while (std::chrono::steady_clock::now() < deadline);
+
+            return queue.tryPop(value);
+        }
+
         config::Config config {};
 
         common::CVQueue<order_management::StrategyOrderCommand> strategyOrderCmdQueue {};
@@ -131,5 +169,7 @@ namespace trading::tests
 
         order_management::OrderManagementSystem oms;
         TestOrderManagementSystem accessor;
+
+        bool stopped {};
     };
 }

@@ -96,7 +96,7 @@
 | `testOutOfOrderExecutionReports` | Отчёты, пришедшие не по порядку, обрабатываются корректно согласно правилам sequence number. |
 | `testTradeCorrection` | ExecType::TradeCorrect корректирует ранее учтённое исполнение. |
 | `testTradeCancel` | ExecType::TradeCancel отменяет ранее учтённое исполнение. |
-| `testExecutionReportExchangeOrderId` | OMS корректно сохраняет и обрабатывает ExchangeOrderId из отчёта. |
+| `testExecutionReportSetsExchangeOrderId` | OMS корректно сохраняет и обрабатывает ExchangeOrderId из отчёта. |
 | `testExecutionReportStatusConsistency` | Статус ордера согласован с cumulativeQuantity и leavesQuantity. |
 
 Для Duplicate, TradeCorrect и TradeCancel важно сначала определить правила идемпотентности и идентификации Execution ID. Сейчас в `ExecutionReport` есть `executionId`, но одной его наличия недостаточно — OMS должна хранить информацию об уже обработанных исполнениях.

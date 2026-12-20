@@ -5,7 +5,6 @@ Author      : Andrei Tokmakov
 Description : OMS order creation tests
 ============================================================================**/
 
-
 #include "oms_fixture.hpp"
 #include "test_support/testing.hpp"
 
@@ -17,8 +16,10 @@ namespace oms::execution_reports
     using namespace trading;
 
     using testing::AssertEqual;
+    using testing::AssertNull;
     using testing::AssertNotNull;
     using testing::AssertTrue;
+    using testing::AssertFalse;
     using testing::Action::Terminate;
 
     using strategy::StrategyEvent;
@@ -172,14 +173,31 @@ namespace oms::execution_reports
 namespace oms::execution_reports
 {
     /**
-     * Verifies that an ExecutionReport with ExecType::New
+     * Checks that an ExecutionReport with ExecType::New
      * transitions an existing order to New.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit a valid order.
      * 2. Process a successful submission result.
      * 3. Send an ExecutionReport with ExecType::New.
-     * 4. Verify the order status and the StrategyOrderEvent.
+     * 4. Stop OMS and verify the generated StrategyOrderEvents.
+     * 5. Verify the final order status and event details.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     * - Execution --> OMS: ExecutionReport (ExecType::New, OrderStatus::New).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     *
+     * Final state:
+     * - OrderStatus: New.
+     * - Order ID: orderId.
+     * - Strategy ID: StrategyId { 1 }.
+     * - Instrument ID: InstrumentId { 1 }.
+     * - No additional StrategyOrderEvents.
      */
     void testExecutionReportNew()
     {
@@ -197,7 +215,7 @@ namespace oms::execution_reports
             exchangeOrderId
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popStrategyOrderEvent(fixture);
         const StrategyOrderEvent submissionEvent = popStrategyOrderEvent(fixture);
@@ -212,20 +230,37 @@ namespace oms::execution_reports
         AssertEqual(InstrumentId { 1 }, newEvent.instrument);
 
         checkOrderStatus(fixture, orderId, OrderStatus::New);
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 
     /**
-     * Verifies that a partial execution updates filledQuantity,
+     * Checks that a partial execution updates filledQuantity,
      * Position and order status.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit an order with quantity 10.
      * 2. Receive a Trade report for quantity 4.
      * 3. Verify filledQuantity is 4.
      * 4. Verify the position quantity is 4.
      * 5. Verify the order status is PartiallyFilled.
      * 6. Verify Strategy receives the execution event.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest, quantity = 10).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     * - Execution --> OMS: ExecutionReport (Trade, lastQuantity = 4,
+     *   cumulativeQuantity = 4, price = 100).
+     * - OMS --> Strategy: StrategyExecutionEvent (Trade execution report).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled).
+     *
+     * Final state:
+     * - OrderStatus: PartiallyFilled.
+     * - Filled quantity: 4.
+     * - Position quantity: 4.
+     * - No additional Strategy events.
      */
     void testPartialFill()
     {
@@ -242,7 +277,7 @@ namespace oms::execution_reports
             Price { 100 }
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -261,18 +296,35 @@ namespace oms::execution_reports
         checkFilledQuantity(fixture, orderId, Quantity { 4 });
         checkPositionQuantity(fixture, instrument, Quantity { 4 });
 
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 
     /**
-     * Verifies that a full execution transitions an order to Filled.
+     * Checks that a full execution transitions an order to Filled.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit an order with quantity 10.
      * 2. Receive a Trade report with cumulativeQuantity equal to 10.
      * 3. Verify filledQuantity is 10.
      * 4. Verify the position quantity is 10.
      * 5. Verify the order status is Filled.
+     * 6. Verify Strategy receives the execution and order events.
+     *
+     * Events flow:
+     * - Strategy   --> OMS: StrategyOrderCommand (OrderRequest, quantity = 10).
+     * - OMS  -->  Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS  --> Execution: CreateOrderCommand.
+     * - Execution  --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS   --> Strategy: StrategyOrderEvent (New).
+     * - Execution  --> OMS: ExecutionReport (Trade, lastQuantity = 10, cumulativeQuantity = 10, price = 100).
+     * - OMS   --> Strategy: StrategyExecutionEvent (Trade execution report).
+     * - OMS   --> Strategy: StrategyOrderEvent (Filled).
+     *
+     * Final state:
+     * - OrderStatus: Filled.
+     * - Filled quantity: 10.
+     * - Position quantity: 10.
+     * - No additional Strategy events.
      */
     void testFullFill()
     {
@@ -288,7 +340,7 @@ namespace oms::execution_reports
             Price { 100 }
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -303,19 +355,43 @@ namespace oms::execution_reports
         checkFilledQuantity(fixture, orderId, Quantity { 10 });
         checkPositionQuantity(fixture, instrument, Quantity { 10 });
 
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 
     /**
-     * Verifies that multiple partial executions accumulate correctly.
+     * Checks that multiple partial executions accumulate correctly.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit an order with quantity 10.
      * 2. Receive a partial execution for quantity 4.
      * 3. Receive another partial execution for quantity 3.
      * 4. Verify filledQuantity is 7, not 3 or 4.
      * 5. Verify the position quantity is 7.
      * 6. Verify the order remains PartiallyFilled.
+     * 7. Verify Strategy receives both execution and order events.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest, quantity = 10).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     *
+     * First partial execution:
+     * - Execution --> OMS: ExecutionReport (Trade, lastQuantity = 4,  cumulativeQuantity = 4, price = 100).
+     * - OMS --> Strategy: StrategyExecutionEvent (Trade, lastQuantity = 4).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled).
+     *
+     * Second partial execution:
+     * - Execution --> OMS: ExecutionReport (Trade, lastQuantity = 3,  cumulativeQuantity = 7, price = 101).
+     * - OMS --> Strategy: StrategyExecutionEvent (Trade, lastQuantity = 3).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled).
+     *
+     * Final state:
+     * - OrderStatus: PartiallyFilled.
+     * - Filled quantity: 7.
+     * - Position quantity: 7.
+     * - No additional Strategy events.
      */
     void testMultiplePartialFills()
     {
@@ -339,7 +415,7 @@ namespace oms::execution_reports
             2
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -360,18 +436,42 @@ namespace oms::execution_reports
         checkFilledQuantity(fixture, orderId, Quantity { 7 });
         checkPositionQuantity(fixture, instrument, Quantity { 7 });
 
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 
     /**
-     * Verifies the transition from partial execution to full execution.
+     * Checks the transition from partial execution to full execution.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit an order with quantity 10.
      * 2. Receive a partial execution for quantity 4.
      * 3. Receive a second execution bringing cumulativeQuantity to 10.
      * 4. Verify the order transitions from PartiallyFilled to Filled.
      * 5. Verify the final filled quantity and position.
+     * 6. Verify Strategy receives both execution and order events.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest, quantity = 10).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     *
+     * First execution:
+     * - Execution --> OMS: ExecutionReport (Trade, lastQuantity = 4, cumulativeQuantity = 4, price = 100).
+     * - OMS --> Strategy: StrategyExecutionEvent (Trade, lastQuantity = 4).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled).
+     *
+     * Second execution:
+     * - Execution --> OMS: ExecutionReport (Trade, lastQuantity = 6, cumulativeQuantity = 10, price = 101).
+     * - OMS --> Strategy: StrategyExecutionEvent (Trade, lastQuantity = 6).
+     * - OMS --> Strategy: StrategyOrderEvent (Filled).
+     *
+     * Final state:
+     * - OrderStatus: Filled.
+     * - Filled quantity: 10.
+     * - Position quantity: 10.
+     * - No additional Strategy events.
      */
     void testPartialFillThenFullFill()
     {
@@ -394,7 +494,7 @@ namespace oms::execution_reports
             2
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -411,18 +511,39 @@ namespace oms::execution_reports
         checkFilledQuantity(fixture, orderId, Quantity { 10 });
         checkPositionQuantity(fixture, instrument, Quantity { 10 });
 
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 
     /**
-     * Verifies that an ExecutionReport for an unknown order is ignored.
+     * Checks that an ExecutionReport for an unknown order is ignored.
      *
-     * Test scenario:
+     * Steps:
      * 1. Create one valid order.
      * 2. Send an ExecutionReport referencing a different OrderId.
      * 3. Verify the existing order remains unchanged.
      * 4. Verify no position is created for the unknown report.
      * 5. Verify no additional StrategyEvent is published.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     * - Execution --> OMS: ExecutionReport (Trade, OrderId = unknownOrderId, lastQuantity = 10, cumulativeQuantity = 10, price = 100).
+     *
+     * Expected behavior for the unknown order:
+     * - OMS ignores the ExecutionReport because the OrderId is not found.
+     * - No StrategyExecutionEvent or StrategyOrderEvent is published.
+     * - No position is created.
+     * - The existing order remains unchanged.
+     *
+     * Final state:
+     * - Order count: 1.
+     * - Existing order status: New.
+     * - Existing order filled quantity: Zero.
+     * - Position for the instrument: Not created.
+     * - No additional Strategy events.
      */
     void testExecutionReportUnknownOrder()
     {
@@ -439,7 +560,7 @@ namespace oms::execution_reports
             Price { 100 }
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popStrategyOrderEvent(fixture);
         const StrategyOrderEvent newEvent = popStrategyOrderEvent(fixture);
@@ -452,19 +573,44 @@ namespace oms::execution_reports
         checkOrderStatus(fixture, orderId, OrderStatus::New);
         checkFilledQuantity(fixture, orderId, Quantity {});
 
-        AssertTrue(fixture.findPosition(instrument) == nullptr, "Unknown ExecutionReport must not create a Position");
-        AssertTrue(!fixture.hasStrategyEvent(), "Unknown ExecutionReport must not publish StrategyEvent");
+        AssertNull(fixture.findPosition(instrument), "Unknown ExecutionReport must not create a Position");
+        AssertFalse(fixture.hasStrategyEvent(), "Unknown ExecutionReport must not publish StrategyEvent");
     }
 
     /**
-     * Verifies that a duplicate Trade report does not double-count execution.
+     * Checks that a duplicate Trade report does not double-count execution.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit an order with quantity 10.
      * 2. Send the same Trade report twice.
      * 3. Verify filledQuantity remains 4.
      * 4. Verify position quantity remains 4.
      * 5. Verify Strategy receives only one StrategyExecutionEvent.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest, quantity = 10).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     * - Execution --> OMS: ExecutionReport (Trade, lastQuantity = 4,
+     *   cumulativeQuantity = 4, price = 100, executionId = 1).
+     * - Execution --> OMS: Duplicate ExecutionReport (same Trade report).
+     * - OMS --> Strategy: StrategyExecutionEvent (Trade execution report).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled, duplicate report).
+     *
+     * Expected behavior:
+     * - Duplicate execution is not counted twice.
+     * - Only one StrategyExecutionEvent is published.
+     * - Both reports produce a StrategyOrderEvent with PartiallyFilled status.
+     *
+     * Final state:
+     * - OrderStatus: PartiallyFilled.
+     * - Filled quantity: 4.
+     * - Position quantity: 4.
+     * - StrategyExecutionEvent count: 1.
+     * - No additional Strategy events.
      *
      * Note:
      * This test checks duplicate accounting. Full event-level idempotency
@@ -492,7 +638,7 @@ namespace oms::execution_reports
         fixture.sendExecutionResult(report);
         fixture.sendExecutionResult(report);
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -511,29 +657,39 @@ namespace oms::execution_reports
         checkFilledQuantity(fixture, orderId, Quantity { 4 });
         checkPositionQuantity(fixture, instrument, Quantity { 4 });
 
-        AssertTrue(
-            !fixture.hasStrategyEvent(),
-            "Unexpected additional StrategyEvent"
-        );
+        AssertFalse(fixture.hasStrategyEvent(),"Unexpected additional StrategyEvent");
     }
 
     /**
      * Verifies that ExchangeOrderId from an ExecutionReport is saved in OMS.
      *
-     * Test scenario:
-     * 1. Submit a valid order.
+     * Steps:
+     * 1. Submit a valid order without an ExchangeOrderId.
      * 2. Receive an ExecutionReport containing ExchangeOrderId.
      * 3. Verify OMS stores the ExchangeOrderId.
      * 4. Verify the order remains in New status.
+     *
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission without ExchangeOrderId).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     * - Execution --> OMS: ExecutionReport (New, with ExchangeOrderId).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     *
+     * Final state:
+     * - OrderStatus: New.
+     * - ExchangeOrderId: 987654.
      */
-    void testExecutionReportExchangeOrderId()
+    void testExecutionReportSetsExchangeOrderId()
     {
         constexpr OrderId orderId { 1 };
         constexpr ExchangeOrderId expectedExchangeOrderId { 987654 };
 
         tests::OmsFixture fixture {};
 
-        prepareOrder(fixture, orderId);
+        prepareOrder(fixture, orderId, ExchangeOrderId { 0 });
 
         fixture.sendExecutionResult(makeReport(orderId, ExecType::New, OrderStatus::New,
             {},
@@ -543,7 +699,7 @@ namespace oms::execution_reports
             expectedExchangeOrderId
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -556,24 +712,36 @@ namespace oms::execution_reports
         AssertNotNull(order, "Expected Order to exist", Terminate);
         AssertEqual(expectedExchangeOrderId, order->exchangeOrderId);
         AssertEqual(OrderStatus::New, order->status);
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 
     /**
-     * Verifies that order status is consistent with cumulativeQuantity
-     * and leavesQuantity.
+     * Verifies that OMS correctly derives order status from execution quantities
+     * when the ExecutionReport does not explicitly specify a status.
      *
-     * Test scenario:
+     * Steps:
      * 1. Submit an order with quantity 10.
-     * 2. Receive a Trade report with cumulativeQuantity 4 and leavesQuantity 6.
-     * 3. Verify the order status is PartiallyFilled.
-     * 4. Verify filledQuantity is 4.
-     * 5. Verify position quantity is 4.
+     * 2. Receive a Trade ExecutionReport with cumulativeQuantity 4 and leavesQuantity 6.
+     * 3. Verify the ExecutionReport is forwarded to Strategy with the original Unknown status.
+     * 4. Verify the order status is updated to PartiallyFilled.
+     * 5. Verify filledQuantity and position quantity are both 4.
      *
-     * The report does not explicitly specify status. OMS must derive it
-     * from the execution quantities.
+     * Events flow:
+     * - Strategy --> OMS: StrategyOrderCommand (OrderRequest).
+     * - OMS --> Strategy: StrategyOrderEvent (PendingNew).
+     * - OMS --> Execution: CreateOrderCommand.
+     * - Execution --> OMS: OrderSubmissionEvent (successful submission).
+     * - OMS --> Strategy: StrategyOrderEvent (New).
+     * - Execution --> OMS: ExecutionReport (Trade, cumulativeQuantity = 4,
+     *   leavesQuantity = 6, status = Unknown).
+     * - OMS --> Strategy: StrategyExecutionEvent (original ExecutionReport).
+     * - OMS --> Strategy: StrategyOrderEvent (PartiallyFilled).
+     *
+     * Final state:
+     * - OrderStatus: PartiallyFilled.
+     * - FilledQuantity: 4.
+     * - PositionQuantity: 4.
      */
-
     void testExecutionReportStatusConsistency()
     {
         constexpr OrderId orderId { 1 };
@@ -593,7 +761,7 @@ namespace oms::execution_reports
 
         fixture.sendExecutionResult(report);
 
-        fixture.run();
+        fixture.stop();
 
         const auto _ = popStrategyOrderEvent(fixture);
         const auto _ = popStrategyOrderEvent(fixture);
@@ -611,6 +779,6 @@ namespace oms::execution_reports
         checkFilledQuantity(fixture, orderId, Quantity { 4 });
         checkPositionQuantity(fixture, instrument, Quantity { 4 });
 
-        AssertTrue(!fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
+        AssertFalse(fixture.hasStrategyEvent(), "Unexpected additional StrategyEvent");
     }
 }

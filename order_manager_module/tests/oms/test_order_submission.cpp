@@ -158,7 +158,7 @@ namespace oms::order_submission
 
         fixture.sendStrategyCommand(makeRequest());
         fixture.sendExecutionResult(makeErrorEvent(orderId, errorCode));
-        fixture.run();
+        fixture.stop();
 
         // OMS always publishes PendingNew after creating the order.
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
@@ -209,7 +209,7 @@ namespace oms::order_submission
             ExchangeOrderId { 12345 }
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent newEvent = popOrderEvent(fixture);
@@ -244,7 +244,7 @@ namespace oms::order_submission
             ErrorCode::ExchangeRejected
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent rejectedEvent = popOrderEvent(fixture);
@@ -285,7 +285,7 @@ namespace oms::order_submission
             expectedExchangeOrderId
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent newEvent = popOrderEvent(fixture);
@@ -393,7 +393,7 @@ namespace oms::order_submission
             exchangeOrderId
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent newEvent = popOrderEvent(fixture);
@@ -468,7 +468,7 @@ namespace oms::order_submission
             ExchangeOrderId { 12345 }
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
 
@@ -495,7 +495,7 @@ namespace oms::order_submission
         fixture.sendStrategyCommand(makeRequest());
         fixture.sendExecutionResult(makeSuccessEvent(OrderId { 1 }, exchangeOrderId));
         fixture.sendExecutionResult(makeSuccessEvent(OrderId { 1 }, exchangeOrderId));
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent newEvent = popOrderEvent(fixture);
@@ -548,7 +548,7 @@ namespace oms::order_submission
 
         fixture.sendStrategyCommand(makeRequest());
         fixture.sendExecutionResult(makeMismatchedSuccessEvent(OrderId { 1 }, responseOrderId, exchangeOrderId));
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
 
@@ -597,7 +597,7 @@ namespace oms::order_submission
         fixture.sendExecutionResult(makeSuccessEvent(OrderId { 1 }, firstExchangeOrderId));
         fixture.sendExecutionResult(makeSuccessEvent(OrderId { 1 }, secondExchangeOrderId));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent pendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent newEvent = popOrderEvent(fixture);
@@ -652,7 +652,7 @@ namespace oms::order_submission
             exchangeOrderId
         ));
 
-        fixture.run();
+        fixture.stop();
 
         const StrategyOrderEvent firstPendingEvent = popOrderEvent(fixture);
         const StrategyOrderEvent secondPendingEvent = popOrderEvent(fixture);

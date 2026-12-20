@@ -232,7 +232,11 @@ namespace trading::order_management
         if (iter == orders.end())
             return;
 
-        cancelOrder(iter->second);
+        Order& order = iter->second;
+        if (order.strategyId != request.strategyId) {
+            return;
+        }
+        cancelOrder(order);
     }
 
     void OrderManagementSystem::process(const OrderReplaceRequest& request)
@@ -242,12 +246,10 @@ namespace trading::order_management
             return;
 
         Order& order = iter->second;
-
         if (!request.price.has_value() && !request.quantity.has_value())
             return;
 
-        if (order.status != OrderStatus::New &&
-            order.status != OrderStatus::PartiallyFilled)
+        if (order.status != OrderStatus::New && order.status != OrderStatus::PartiallyFilled)
         {
             return;
         }
@@ -261,14 +263,12 @@ namespace trading::order_management
         {
             if (!request.price->isPositive())
                 return;
-
             replacement.price = request.price.value();
         }
 
         if (request.quantity.has_value())
         {
-            if (!request.quantity->isPositive() ||
-                request.quantity.value() < order.filledQuantity)
+            if (!request.quantity->isPositive() || request.quantity.value() < order.filledQuantity)
             {
                 return;
             }
@@ -320,7 +320,7 @@ namespace trading::order_management
         }
     }
 
-    void OrderManagementSystem::process(const execution::ExecutionReport& report)
+    void OrderManagementSystem::process(const ExecutionReport& report)
     {
         const auto iter = orders.find(report.clientOrderId);
         if (iter == orders.end())
@@ -328,15 +328,24 @@ namespace trading::order_management
 
         Order& order = iter->second;
 
+        // Terminal order states are immutable.
+        if (isTerminal(order.status))
+            return;
+
+        if (report.exchangeOrderId != 0)
+        {
+            if (order.exchangeOrderId != 0 && order.exchangeOrderId != report.exchangeOrderId) {
+                return;
+            }
+            order.exchangeOrderId = report.exchangeOrderId;
+        }
+
         if (report.execType == ExecType::Trade)
         {
             if (report.cumulativeQuantity > order.filledQuantity)
             {
-                const Quantity delta =
-                    report.cumulativeQuantity - order.filledQuantity;
-
-                if (positionManager.applyTrade(
-                        report.instrument, report.side, report.lastPrice, delta))
+                const Quantity delta = report.cumulativeQuantity - order.filledQuantity;
+                if (positionManager.applyTrade(report.instrument, report.side, report.lastPrice, delta))
                 {
                     order.filledQuantity = report.cumulativeQuantity;
 
@@ -362,8 +371,7 @@ namespace trading::order_management
         switch (report.execType)
         {
             case ExecType::New:
-                order.status = report.status == OrderStatus::Unknown
-                    ? OrderStatus::New : report.status;
+                order.status = report.status == OrderStatus::Unknown ? OrderStatus::New : report.status;
                 break;
 
             case ExecType::Cancel:
@@ -378,8 +386,7 @@ namespace trading::order_management
                 if (report.status != OrderStatus::Unknown)
                     order.status = report.status;
                 else
-                    order.status = order.filledQuantity.isPositive()
-                        ? OrderStatus::PartiallyFilled : OrderStatus::New;
+                    order.status = order.filledQuantity.isPositive() ? OrderStatus::PartiallyFilled : OrderStatus::New;
                 break;
 
             case ExecType::Expired:
@@ -425,13 +432,19 @@ namespace trading::order_management
         publishOrderEvent(order);
     }
 
-    void OrderManagementSystem::process(const execution::OrderCancellationEvent& event)
+    void OrderManagementSystem::process(const OrderCancellationEvent& event)
     {
         const auto iter = orders.find(event.orderId);
         if (iter == orders.end())
             return;
 
         Order& order = iter->second;
+        if (isTerminal(order.status))
+            return;
+
+        // A cancellation response is valid only for a pending cancellation.
+        if (order.status != OrderStatus::PendingCancel)
+            return;
 
         if (!event.response.has_value())
         {
@@ -440,19 +453,31 @@ namespace trading::order_management
             return;
         }
 
-        const execution::OrderCancellationResult& response = event.response.value();
-        order.status = response.status;
+        const OrderCancellationResult& response = event.response.value();
+
+        // Ignore a response referring to a different exchange order.
+        if (response.exchangeOrderId != order.exchangeOrderId)
+            return;
+
+        order.status = response.status == OrderStatus::Unknown ? OrderStatus::Canceled: response.status;
 
         publishOrderEvent(order);
     }
 
-    void OrderManagementSystem::process(const execution::OrderReplacementEvent& event)
+    void OrderManagementSystem::process(const OrderReplacementEvent& event)
     {
         const auto iter = orders.find(event.orderId);
         if (iter == orders.end())
             return;
 
         Order& order = iter->second;
+
+        if (isTerminal(order.status))
+            return;
+
+        // A replacement response is valid only for a pending replacement.
+        if (order.status != OrderStatus::PendingReplace)
+            return;
 
         if (!event.response.has_value())
         {
@@ -461,7 +486,9 @@ namespace trading::order_management
             return;
         }
 
-        const execution::OrderReplacementResult& response = event.response.value();
+        const OrderReplacementResult& response = event.response.value();
+        if (response.clientOrderId != event.orderId)
+            return;
 
         order.exchangeOrderId = response.exchangeOrderId;
         order.price = response.price;
@@ -485,7 +512,7 @@ namespace trading::order_management
         order.status = OrderStatus::PendingCancel;
         publishOrderEvent(order);
 
-        publishExecutionCommand(execution::CancelOrderCommand {
+        publishExecutionCommand(CancelOrderCommand {
             .orderId = order.clientOrderId,
             .exchangeOrderId = order.exchangeOrderId
         });
@@ -538,6 +565,21 @@ namespace trading::order_management
             case OrderStatus::PartiallyFilled:
             case OrderStatus::PendingCancel:
             case OrderStatus::PendingReplace:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    bool OrderManagementSystem::isTerminal(const OrderStatus status) noexcept
+    {
+        switch (status)
+        {
+            case OrderStatus::Filled:
+            case OrderStatus::Canceled:
+            case OrderStatus::Rejected:
+            case OrderStatus::Expired:
                 return true;
 
             default:
