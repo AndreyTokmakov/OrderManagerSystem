@@ -104,3 +104,25 @@ namespace oms::order_lifecycle
     void testTerminalStateImmutability();
     void testLateExecutionReportAfterCancel();
 }
+
+namespace oms::order_modification
+{
+    void TestReplaceOrderPrice();
+    void TestReplaceOrderQuantity();
+    void TestReplaceOrderPriceAndQuantity();
+    void TestReplacePartiallyFilledOrder();
+    void TestReplaceOrderRejected();
+    void TestReplacePartiallyFilledOrderRejected();
+    void TestReplaceOrderMultipleTimes();
+    void TestReplaceUnknownOrder();
+    void TestReplaceOrderWithoutChanges();
+    void TestReplacePendingNewOrder();
+    void TestReplacePendingCancelOrder();
+    void TestReplaceCanceledOrder();
+    void TestReplaceFilledOrder();
+    void TestReplaceOrderStrategyOwnership();
+    void TestReplaceOrderWithInvalidPrice();
+    void TestReplaceOrderWithInvalidQuantity();
+    void TestReplaceQuantityBelowFilledQuantity();
+    void TestReplaceResponseWithMismatchedOrderId();
+}

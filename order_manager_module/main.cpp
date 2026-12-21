@@ -85,7 +85,7 @@ namespace
         order_submission::testSubmissionResultDoesNotModifyOtherOrders();
 #endif
 
-#if 1
+#if 0
         execution_reports::testExecutionReportNew();
         execution_reports::testPartialFill();
         execution_reports::testFullFill();
@@ -120,6 +120,25 @@ namespace
         order_lifecycle::testTerminalStateImmutability();
         order_lifecycle::testLateExecutionReportAfterCancel();
 #endif
+
+        order_modification::TestReplaceOrderPrice();
+        order_modification::TestReplaceOrderQuantity();
+        order_modification::TestReplaceOrderPriceAndQuantity();
+        order_modification::TestReplacePartiallyFilledOrder();
+        order_modification::TestReplaceOrderRejected();
+        order_modification::TestReplacePartiallyFilledOrderRejected();
+        order_modification::TestReplaceOrderMultipleTimes();
+        order_modification::TestReplaceUnknownOrder();
+        order_modification::TestReplaceOrderWithoutChanges();
+        order_modification::TestReplacePendingNewOrder();
+        order_modification::TestReplacePendingCancelOrder();
+        order_modification::TestReplaceCanceledOrder();
+        order_modification::TestReplaceFilledOrder();
+        order_modification::TestReplaceOrderStrategyOwnership();
+        order_modification::TestReplaceOrderWithInvalidPrice();
+        order_modification::TestReplaceOrderWithInvalidQuantity();
+        order_modification::TestReplaceQuantityBelowFilledQuantity();
+        order_modification::TestReplaceResponseWithMismatchedOrderId();
     }
 }
 

@@ -246,16 +246,17 @@ namespace trading::order_management
             return;
 
         Order& order = iter->second;
-        if (!request.price.has_value() && !request.quantity.has_value())
-            return;
-
-        if (order.status != OrderStatus::New && order.status != OrderStatus::PartiallyFilled)
-        {
+        if (order.strategyId != request.strategyId) {
             return;
         }
-
-        if (order.exchangeOrderId == 0)
+        if (!request.price.has_value() && !request.quantity.has_value())
             return;
+        if (order.status != OrderStatus::New && order.status != OrderStatus::PartiallyFilled){
+            return;
+        }
+        if (order.exchangeOrderId == 0) {
+            return;
+        }
 
         Order replacement = order;
 
